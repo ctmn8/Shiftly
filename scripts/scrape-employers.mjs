@@ -12,10 +12,13 @@ const supabase = createClient(
 )
 
 const EMPLOYERS = [
+  // Target is now covered by scripts/scrape-workday.mjs (verified real API).
+  // King Soopers/Kroger is on Oracle Recruiting Cloud, not a plain HTML page —
+  // its real API exists but silently rate-limits after a handful of requests,
+  // so it's deliberately left out until that's handled properly (see notes in
+  // scrape-workday.mjs history).
   { company: "Dutch Bros Coffee",  url: 'https://careers.dutchbros.com/jobs?location=Colorado+Springs%2C+CO' },
-  { company: "King Soopers",       url: 'https://jobs.kroger.com/search-jobs?location=Colorado+Springs%2C+CO' },
   { company: "Walmart",            url: 'https://careers.walmart.com/results?q=&l=Colorado+Springs%2C+CO&radius=25mi&partTime=true' },
-  { company: "Target",             url: 'https://corporate.target.com/careers/job-search?location=Colorado+Springs%2C+CO' },
   { company: "McDonald's",         url: 'https://www.mcdonalds.com/us/en-us/careers.html' },
   { company: "Chick-fil-A",        url: 'https://www.chick-fil-a.com/careers/restaurant-careers', timeout: 35000 },
   { company: "Starbucks",          url: 'https://www.starbucks.com/careers/find-a-job/' },
@@ -23,7 +26,7 @@ const EMPLOYERS = [
   { company: "Raising Cane's",     url: 'https://www.raisingcanes.com/crewmember-positions/' },
   { company: "Five Guys",          url: 'https://jobs.fiveguys.com/search/jobs?location=Colorado+Springs%2C+CO', timeout: 35000 },
   { company: "Hobby Lobby",        url: 'https://www.hobbylobby.com/careers' },
-  { company: "PetSmart",           url: 'https://jobs.petsmart.com/search/jobs?location=Colorado+Springs%2C+CO' },
+  { company: "PetSmart",           url: 'https://careers-petsmart.icims.com/jobs/search?ss=1&searchKeyword=Colorado+Springs' },
   { company: "AMC Theaters",       url: 'https://careers.amctheatres.com/jobs?location=Colorado+Springs%2C+CO' },
   { company: "Cheyenne Mtn Zoo",   url: 'https://www.cmzoo.org/explore/jobs/' },
   { company: "Apogee Rocketry",    url: 'https://www.apogeerockets.com/about/employment' },

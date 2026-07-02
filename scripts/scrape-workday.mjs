@@ -1,7 +1,22 @@
 // Workday ATS API scraper — no Playwright needed, hits the public JSON API directly.
-// Workday is used by King Soopers/Kroger, Target, Kohl's, Sky Zone, Safeway/Albertsons,
-// Bath & Body Works, Best Buy, Ross, Burlington, AutoZone, and dozens more COS employers.
-// API endpoint is undocumented but stable: every Workday tenant exposes the same POST route.
+//
+// Every tenant/site pair below was verified by hand: fetched the employer's real
+// career page HTML, found the actual `{tenant}.wd{N}.myworkdayjobs.com/{site}`
+// string embedded in it, then called the API and confirmed it returns real,
+// distinguishable Colorado Springs job postings. Do NOT add an employer here by
+// guessing the tenant name — every guess in the previous version (Kohl's, Sky
+// Zone, Safeway, Bath & Body Works, Best Buy, Ross, Burlington, AutoZone, Dollar
+// General, Dollar Tree, Lowe's, Starbucks, Bowlero) turned out to be wrong: they
+// either 404 (tenant doesn't exist) or 422 (tenant guessed close but the real
+// site name differs), and none of it can be told apart from a wrong guess
+// without actually fetching the employer's page and checking.
+//
+// Verified employers and what they're actually on, for reference:
+//   Kohl's, Dollar Tree, Lowe's        -> Phenom People (different vendor, needs domain whitelisting we don't have)
+//   Dollar General, Ulta, PetSmart     -> iCIMS (public candidate site is iframe-rendered, not scrapable via plain fetch)
+//   Bath & Body Works                  -> Oracle Taleo
+//   Chipotle, Walgreens                -> Radancy
+//   Five Guys, Dutch Bros              -> neither matched any known vendor signature
 
 import { createClient } from '@supabase/supabase-js'
 
@@ -13,22 +28,9 @@ const supabase = createClient(
 // API: POST https://{tenant}.{wdVersion}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
 // Apply URL: https://{tenant}.{wdVersion}.myworkdayjobs.com/{site}{job.externalPath}
 const WORKDAY_EMPLOYERS = [
-  { company: 'King Soopers',      tenant: 'kroger',        site: 'External',             wdVersion: 'wd5' },
-  { company: 'Target',            tenant: 'target',        site: 'careersatTarget',       wdVersion: 'wd5' },
-  { company: "Kohl's",           tenant: 'kohls',         site: 'External',             wdVersion: 'wd5' },
-  { company: 'Sky Zone',          tenant: 'skyzone',       site: 'SkyZone',              wdVersion: 'wd1' },
-  { company: 'Safeway',           tenant: 'albertsons',    site: 'albertsons_careers',   wdVersion: 'wd5' },
-  { company: 'Bath & Body Works', tenant: 'lbrands',       site: 'BathandBodyWorks',     wdVersion: 'wd5' },
-  { company: 'Best Buy',          tenant: 'bestbuy',       site: 'BestBuyCareers',       wdVersion: 'wd5' },
-  { company: 'Ross',              tenant: 'rossstores',    site: 'External',             wdVersion: 'wd5' },
-  { company: 'Burlington',        tenant: 'burlington',    site: 'External',             wdVersion: 'wd5' },
-  { company: 'AutoZone',          tenant: 'autozone',      site: 'External',             wdVersion: 'wd5' },
-  { company: 'Dollar General',    tenant: 'dollargeneral', site: 'External',             wdVersion: 'wd5' },
-  { company: 'Dollar Tree',       tenant: 'dollartree',    site: 'External',             wdVersion: 'wd5' },
-  { company: 'Lowe\'s',          tenant: 'lowes',         site: 'Lowes',                wdVersion: 'wd5' },
-  { company: 'Starbucks',         tenant: 'starbucks',     site: 'starbucksExternal',    wdVersion: 'wd5' },
-  { company: 'CVS Health',        tenant: 'cvs',           site: 'CVS_External',         wdVersion: 'wd5' },
-  { company: 'Bowlero',           tenant: 'bowlero',       site: 'External',             wdVersion: 'wd5' },
+  { company: 'Target',     tenant: 'target',    site: 'targetcareers',    wdVersion: 'wd5' },
+  { company: 'CVS Health', tenant: 'cvshealth', site: 'CVS_Health_Careers', wdVersion: 'wd1' },
+  { company: 'Home Depot', tenant: 'homedepot', site: 'CareerDepot',      wdVersion: 'wd5' },
 ]
 
 const COS_PATTERN = /colorado\s*springs/i
@@ -78,12 +80,23 @@ async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
     const data = await res.json()
     const postings = data.jobPostings ?? []
 
+    // searchText is a fuzzy relevance search, not a location filter — Workday
+    // happily returns "Glenwood Springs, CO" results for a "Colorado Springs"
+    // query (verified directly against Target's real response). Worse,
+    // confirmed against CVS's real data: locationsText is often a generic
+    // regional label ("CO - Colorado Springs") shared across many postings
+    // regardless of the job's actual city — the real location only shows up
+    // as a suffix on the title itself ("... - Glenwood Springs, CO"). So the
+    // title has to be checked for a wrong-city override, not just the location
+    // field, or jobs 200 miles away slip through as false positives.
+    const OTHER_CO_CITIES = /glenwood springs|steamboat springs|manitou springs|sterling,?\s*co\b|pueblo,?\s*co\b|denver,?\s*co\b|boulder,?\s*co\b|fort collins/i
     const cosJobs = postings.filter(j => {
       const locText = [
         j.locationsText,
         ...(j.locationHierarchyRef ?? []).map(l => l.descriptor),
       ].filter(Boolean).join(' ')
-      return isColoradoSprings(locText)
+      const combined = `${locText} ${j.title}`
+      return isColoradoSprings(combined) && !OTHER_CO_CITIES.test(combined)
     })
 
     const results = cosJobs
@@ -106,7 +119,7 @@ async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
         lng: null,
       }))
 
-    console.log(`  ${company}: ${results.length}/${postings.length} COS jobs`)
+    console.log(`  ${company}: ${results.length}/${postings.length} COS jobs (${data.total ?? '?'} total nationwide matches)`)
     return results
   } catch (err) {
     console.log(`  ${company}: error (${err.message?.slice(0, 60)})`)
@@ -115,7 +128,7 @@ async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
 }
 
 async function main() {
-  console.log('Fetching jobs from Workday ATS APIs...')
+  console.log('Fetching jobs from verified Workday ATS APIs...')
 
   const settled = await Promise.allSettled(WORKDAY_EMPLOYERS.map(fetchWorkdayJobs))
   const allJobs = settled.flatMap(r => r.status === 'fulfilled' ? r.value : [])

@@ -27,12 +27,23 @@ const JOB_LINK_PATTERN = /\/(job|jobs|position|positions|opening|openings|req)\/
 const JOB_ID_PATTERN = /[?&](?:job|req|id|jobid|positionid)=[a-z0-9-]+/i
 
 async function extractJobLinks(page, baseUrl, maxLinks) {
-  // Primary: real <a href> tags
-  const anchorLinks = await page.evaluate(() => {
-    return [...document.querySelectorAll('a[href]')]
-      .map(a => a.href)
-      .filter(href => href && !href.startsWith('javascript:') && !href.startsWith('mailto:'))
-  })
+  // Primary: real <a href> tags — check the main frame AND every iframe on the
+  // page. Confirmed directly: iCIMS (Ulta, PetSmart, Dollar General) and
+  // Radancy (Chipotle, Walgreens) — two ATS vendors covering several real
+  // employers here — both render their job results inside an <iframe>, not
+  // in the top-level document. A page.evaluate() against `document` alone
+  // only ever sees the empty shell; it has to run inside each child frame.
+  const anchorLinks = []
+  for (const frame of page.frames()) {
+    try {
+      const links = await frame.evaluate(() => {
+        return [...document.querySelectorAll('a[href]')]
+          .map(a => a.href)
+          .filter(href => href && !href.startsWith('javascript:') && !href.startsWith('mailto:'))
+      })
+      anchorLinks.push(...links)
+    } catch { /* cross-origin or detached frame — skip it */ }
+  }
 
   // Secondary: extract URLs buried in JS globals that React/Next.js/SPA apps embed.
   // Many ATS systems (Dutch Bros, Raising Cane's, custom careers pages) render job

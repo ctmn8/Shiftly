@@ -12,15 +12,15 @@ const supabase = createClient(
 )
 
 const CAREER_PAGES = [
-  { company: "Home Depot",       url: 'https://careers.homedepot.com/job-search-results/?q=Colorado%20Springs' },
+  // Home Depot and CVS are now covered by scripts/scrape-workday.mjs, which
+  // hits their real Workday API directly instead of guessing at rendered
+  // HTML links — no need to duplicate the attempt here.
   { company: "Lowe's",          url: 'https://jobs.lowes.com/search/?q=Colorado+Springs&location=Colorado+Springs%2C+CO' },
-  { company: "CVS",             url: 'https://jobs.cvshealth.com/us/en/search-results?keywords=Colorado+Springs' },
   { company: "Walgreens",       url: 'https://jobs.walgreens.com/search-jobs?keywords=&location=Colorado+Springs%2C+CO&radius=25' },
   { company: "Bath & Body Works", url: 'https://careers.bathandbodyworks.com/us/en/search-results?keywords=Colorado+Springs' },
   { company: "Kohl's",          url: 'https://careers.kohls.com/jobs?location=Colorado+Springs%2C+CO' },
   { company: "Best Buy",        url: 'https://jobs.bestbuy.com/bby/jobs?q=&location=Colorado+Springs%2C+CO' },
   { company: "Ross",            url: 'https://jobs.rossstores.com/search/jobs?location=Colorado+Springs%2C+CO' },
-  { company: "Burlington",      url: 'https://jobs.burlingtonstores.com/search-jobs?location=Colorado+Springs%2C+CO' },
   { company: "AutoZone",        url: 'https://jobs.autozone.com/jobs?location=Colorado+Springs%2C+CO', timeout: 35000 },
   { company: "Sprouts",         url: 'https://careers.sprouts.com/jobs?location=Colorado+Springs%2C+CO' },
   { company: "Natural Grocers", url: 'https://www.naturalgrocers.com/careers/?location=Colorado+Springs' },
@@ -28,8 +28,6 @@ const CAREER_PAGES = [
   { company: "Dominos",         url: 'https://jobs.dominos.com/dominos/jobs?location=Colorado+Springs%2C+CO' },
   { company: "Pizza Hut",       url: 'https://jobs.pizzahut.com/search-jobs?location=Colorado+Springs%2C+CO' },
   { company: "Sonic",           url: 'https://jobs.sonicdrivein.com/search-jobs?keywords=&location=Colorado+Springs%2C+CO' },
-  { company: "Sky Zone",        url: 'https://skyzone.wd1.myworkdayjobs.com/SkyZone?location=Colorado+Springs' },
-  { company: "Bowlero",         url: 'https://careers.bowlero.com/jobs?location=Colorado+Springs%2C+CO' },
   { company: "Pikes Peak Summit", url: 'https://www.pikes-peak.com/jobs/' },
   { company: "Garden of the Gods", url: 'https://www.gardenofgods.com/employment/' },
 ]
