@@ -66,6 +66,7 @@ const WORKDAY_EMPLOYERS = [
   { company: 'CarMax',         tenant: 'carmax',       site: 'External',           wdVersion: 'wd1' },
   { company: 'Gap Inc',        tenant: 'gapinc',       site: 'GAPINC',             wdVersion: 'wd1' },
   { company: 'La-Z-Boy',       tenant: 'lazboy',       site: 'LZBCareers',         wdVersion: 'wd1' },
+  { company: 'RaceTrac',       tenant: 'racetrac',     site: 'Field',              wdVersion: 'wd5' },
 ]
 
 const COS_PATTERN = /colorado\s*springs/i
@@ -302,6 +303,7 @@ const PHENOM_EMPLOYERS = [
   { company: 'Maurices',        domain: 'careers.maurices.com', localePrefix: true },
   { company: 'Advance Auto Parts', domain: 'jobs.advanceautoparts.com', localePrefix: true },
   { company: "P.F. Chang's",   domain: 'jobs.pfchangs.com', localePrefix: true },
+  { company: "Freddy's",       domain: 'careers.freddys.com', localePrefix: true },
 ]
 
 function extractPhenomJobs(html) {
