@@ -40,10 +40,30 @@ const supabase = createClient(
 
 // API: POST https://{tenant}.{wdVersion}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
 // Apply URL: https://{tenant}.{wdVersion}.myworkdayjobs.com/{site}{job.externalPath}
+//
+// Found via batch discovery, not individual guessing: fetched career pages
+// for ~280 candidate chains in parallel, grepped each for a real
+// `*.wd{N}.myworkdayjobs.com` string, then verified every match with a real
+// API call before adding it here. BJ's, Claire's, and Whole Foods matched
+// the vendor but currently return 0 Colorado Springs postings — kept in the
+// list anyway since that's a real "no current openings" answer, not a
+// broken integration, and openings change over time.
 const WORKDAY_EMPLOYERS = [
-  { company: 'Target',     tenant: 'target',    site: 'targetcareers',    wdVersion: 'wd5' },
-  { company: 'CVS Health', tenant: 'cvshealth', site: 'CVS_Health_Careers', wdVersion: 'wd1' },
-  { company: 'Home Depot', tenant: 'homedepot', site: 'CareerDepot',      wdVersion: 'wd5' },
+  { company: 'Target',     tenant: 'target',           site: 'targetcareers',      wdVersion: 'wd5' },
+  { company: 'CVS Health', tenant: 'cvshealth',         site: 'CVS_Health_Careers', wdVersion: 'wd1' },
+  { company: 'Home Depot', tenant: 'homedepot',         site: 'CareerDepot',        wdVersion: 'wd5' },
+  { company: 'Petco',      tenant: 'petco',             site: 'External',           wdVersion: 'wd504' },
+  { company: "Carter's",   tenant: 'carters',           site: 'CartersCareers',     wdVersion: 'wd1' },
+  { company: 'T-Mobile',   tenant: 'tmobile',           site: 'External',           wdVersion: 'wd1' },
+  { company: 'Cinemark',   tenant: 'cinemark',          site: 'cinemark',           wdVersion: 'wd1' },
+  { company: "BJ's Wholesale", tenant: 'bjswholesaleclub', site: 'BJsCareers',      wdVersion: 'wd1' },
+  { company: "Claire's",   tenant: 'claires',           site: 'Claires',            wdVersion: 'wd12' },
+  { company: 'Whole Foods Market', tenant: 'wholefoods', site: 'wholefoods',        wdVersion: 'wd5' },
+  { company: 'Nordstrom Rack', tenant: 'nordstrom',    site: 'nordstrom_careers',  wdVersion: 'wd501' },
+  { company: 'Bass Pro Shops', tenant: 'basspro',      site: 'careers',            wdVersion: 'wd1' },
+  { company: 'Life Time',      tenant: 'lifetime',     site: 'lifetime',           wdVersion: 'wd1' },
+  { company: 'CarMax',         tenant: 'carmax',       site: 'External',           wdVersion: 'wd1' },
+  { company: 'Gap Inc',        tenant: 'gapinc',       site: 'GAPINC',             wdVersion: 'wd1' },
 ]
 
 const COS_PATTERN = /colorado\s*springs/i
@@ -195,11 +215,67 @@ async function fetchKrogerJobs() {
   }
 }
 
+// Lever's public API (https://api.lever.co/v0/postings/{slug}?mode=json) is
+// legitimate and needs no auth — the problem last time wasn't the vendor,
+// it was guessing slugs (Dutch Bros, Bowlero, Sky Zone all 404'd because
+// none of them are actually on Lever). Insomnia Cookies' real slug was
+// found the same batch-discovery way as the Workday tenants above.
+const LEVER_EMPLOYERS = [
+  { company: 'Insomnia Cookies', slug: 'insomniacookies' },
+]
+
+async function fetchLeverJobs({ company, slug }) {
+  try {
+    // Insomnia Cookies' full posting list runs ~22MB (1400+ postings company-
+    // wide, no server-side location filter) and took 11.5s under a clean
+    // connection, longer under concurrent load with the other fetches —
+    // confirmed timing out at 15s during a real run. 30s gives headroom.
+    const res = await fetch(`https://api.lever.co/v0/postings/${slug}?mode=json`, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!res.ok) {
+      console.log(`  ${company}: HTTP ${res.status}`)
+      return []
+    }
+
+    const postings = await res.json()
+    const cosJobs = postings.filter(j => isColoradoSprings(j.categories?.location) && !isBlocked(j.text))
+
+    const results = cosJobs.map(j => ({
+      title: j.text,
+      company,
+      location: 'Colorado Springs, CO',
+      description: (j.descriptionPlain || j.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
+        || `${j.text} at ${company} in Colorado Springs.`,
+      apply_url: j.hostedUrl,
+      source: 'lever',
+      source_id: `lever-${slug}-${j.id}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null,
+      pay_max: null,
+      pay_display: null,
+      lat: null,
+      lng: null,
+    }))
+
+    console.log(`  ${company}: ${results.length}/${postings.length} COS jobs`)
+    return results
+  } catch (err) {
+    console.log(`  ${company}: error (${err.message?.slice(0, 60)})`)
+    return []
+  }
+}
+
 async function main() {
-  console.log('Fetching jobs from verified ATS APIs (Workday + Oracle Recruiting Cloud)...')
+  console.log('Fetching jobs from verified ATS APIs (Workday + Oracle Recruiting Cloud + Lever)...')
 
   const settled = await Promise.allSettled([
     ...WORKDAY_EMPLOYERS.map(fetchWorkdayJobs),
+    ...LEVER_EMPLOYERS.map(fetchLeverJobs),
     fetchKrogerJobs(),
   ])
   const allJobs = settled.flatMap(r => r.status === 'fulfilled' ? r.value : [])
