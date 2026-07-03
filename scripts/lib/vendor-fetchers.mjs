@@ -1,0 +1,314 @@
+// Shared ATS vendor fetch/parse logic — used by both scripts/scrape-workday.mjs
+// (the nightly job-pull run) and scripts/discover-employers.mjs (the periodic
+// auto-discovery run that finds new employers to add to the registry).
+// Keeping this in one place means a fix to, say, the Phenom extraction logic
+// automatically applies to both scripts instead of drifting apart.
+
+const COS_PATTERN = /colorado\s*springs/i
+const COS_ZIPS = /\b809(0[0-9]|1[0-9]|2[0-9]|3[0-9])\b/
+const OTHER_CO_CITIES = /glenwood springs|steamboat springs|manitou springs|sterling,?\s*co\b|pueblo,?\s*co\b|denver,?\s*co\b|boulder,?\s*co\b|fort collins/i
+// Caregiver/QMAP/CNA-style keywords added after auto-discovery found MBK
+// Senior Living (Workday): 6 of 7 real Colorado Springs postings were
+// caregiving or medication-administration roles, which need certification
+// and shouldn't go to a 16-year-old regardless of how the job data arrived.
+// Only "Server" at that same employer was a legitimate fit — this list
+// exists so any future senior-living/healthcare employer auto-discovery
+// finds gets the same filter automatically, not just this one manually.
+const TITLE_HARD_BLOCK = [
+  'bartender', 'cannabis', 'dispensary', 'security guard', 'casino', 'meat cutter', 'forklift',
+  'cdl driver', 'truck driver', 'attorney', 'registered nurse', 'financial analyst',
+  'caregiver', 'qmap', 'cna', 'medication aide', 'med tech', 'home health aide', 'phlebotomist',
+  'private client', 'relationship manager', 'commercial banker', 'loan officer', 'branch manager',
+  'wealth advisor', 'financial advisor', 'mortgage', 'underwriter',
+]
+
+export function isColoradoSprings(text) {
+  if (!text) return false
+  return COS_PATTERN.test(text) || COS_ZIPS.test(text)
+}
+
+export function isWrongCity(text) {
+  return OTHER_CO_CITIES.test(text || '')
+}
+
+export function isBlocked(title) {
+  const t = (title || '').toLowerCase()
+  return TITLE_HARD_BLOCK.some(w => t.includes(w))
+}
+
+export function stripHtml(html) {
+  return (html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
+}
+
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
+  const apiUrl = `https://${tenant}.${wdVersion}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`
+  const baseUrl = `https://${tenant}.${wdVersion}.myworkdayjobs.com/${site}`
+
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': BROWSER_UA },
+      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: 'Colorado Springs' }),
+      signal: AbortSignal.timeout(15000),
+    })
+
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const data = await res.json()
+    const postings = data.jobPostings ?? []
+
+    // searchText is fuzzy relevance, not a location filter — always re-check
+    // the returned location text (and title, since some tenants only put the
+    // real city in a title suffix) before accepting any result.
+    const cosJobs = postings.filter(j => {
+      const locText = [j.locationsText, ...(j.locationHierarchyRef ?? []).map(l => l.descriptor)].filter(Boolean).join(' ')
+      const combined = `${locText} ${j.title}`
+      return isColoradoSprings(combined) && !isWrongCity(combined)
+    })
+
+    const results = cosJobs.filter(j => !isBlocked(j.title)).map(j => ({
+      title: j.title,
+      company,
+      location: 'Colorado Springs, CO',
+      description: stripHtml(j.jobDescription) || `${j.title} at ${company} in Colorado Springs.`,
+      apply_url: `${baseUrl}${j.externalPath}`,
+      source: 'workday',
+      source_id: `workday-${tenant}-${(j.externalPath || j.title).replace(/[^a-z0-9]/gi, '-').toLowerCase().slice(0, 80)}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+    }))
+
+    return { ok: true, status: res.status, total: data.total, nationwideCount: postings.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
+
+export async function fetchLeverJobs({ company, slug }) {
+  try {
+    const res = await fetch(`https://api.lever.co/v0/postings/${slug}?mode=json`, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const postings = await res.json()
+    if (!Array.isArray(postings)) return { ok: false, error: 'not an array', results: [] }
+
+    const cosJobs = postings.filter(j => isColoradoSprings(j.categories?.location) && !isBlocked(j.text))
+
+    const results = cosJobs.map(j => ({
+      title: j.text,
+      company,
+      location: 'Colorado Springs, CO',
+      description: (j.descriptionPlain || j.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
+        || `${j.text} at ${company} in Colorado Springs.`,
+      apply_url: j.hostedUrl,
+      source: 'lever',
+      source_id: `lever-${slug}-${j.id}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+    }))
+
+    return { ok: true, status: res.status, nationwideCount: postings.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
+
+// Phenom server-renders full job data as raw JSON text directly in the page
+// body — not inside a <script> or JSON-LD tag. A plain regex truncates on
+// the first nested `}` inside multi_location_array, so this walks brace
+// depth from each "reqId" anchor instead.
+export function extractPhenomJobs(html) {
+  const jobs = []
+  const seen = new Set()
+  const re = /"reqId":"/g
+  let m
+  while ((m = re.exec(html))) {
+    const idx = m.index
+    let depth = 0
+    let i = idx
+    while (i > 0) {
+      if (html[i] === '}') depth++
+      else if (html[i] === '{') {
+        if (depth === 0) break
+        depth--
+      }
+      i--
+    }
+    const start = i
+    depth = 0
+    let j = start
+    while (j < html.length) {
+      if (html[j] === '{') depth++
+      else if (html[j] === '}') {
+        depth--
+        if (depth === 0) break
+      }
+      j++
+    }
+    try {
+      const obj = JSON.parse(html.slice(start, j + 1))
+      if (obj.reqId && !seen.has(obj.reqId)) {
+        seen.add(obj.reqId)
+        jobs.push(obj)
+      }
+    } catch { /* not a real job object at this anchor, skip */ }
+  }
+  return jobs
+}
+
+export async function fetchPhenomJobs({ company, domain, localePrefix }) {
+  const path = localePrefix ? '/us/en/search-results' : '/search-results'
+  const url = `https://${domain}${path}?m=3&lk=Colorado%20Springs`
+
+  try {
+    const res = await fetch(url, {
+      headers: { 'Accept': 'text/html,application/xhtml+xml', 'User-Agent': BROWSER_UA },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20000),
+    })
+
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const html = await res.text()
+    const allJobs = extractPhenomJobs(html)
+    const cosJobs = allJobs.filter(j => isColoradoSprings(j.location) && !isBlocked(j.title))
+
+    const results = cosJobs.map(j => ({
+      title: j.title,
+      company,
+      location: 'Colorado Springs, CO',
+      description: (j.descriptionTeaser || '').trim() || `${j.title} at ${company} in Colorado Springs.`,
+      apply_url: j.applyUrl,
+      source: 'phenom-people',
+      source_id: `phenom-${domain}-${j.reqId}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null,
+      lat: j.latitude ? Number(j.latitude) : null,
+      lng: j.longitude ? Number(j.longitude) : null,
+    }))
+
+    return { ok: true, status: res.status, nationwideCount: allJobs.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
+
+export async function fetchGreenhouseJobs({ company, slug }) {
+  try {
+    const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, {
+      headers: { 'User-Agent': BROWSER_UA },
+      signal: AbortSignal.timeout(15000),
+    })
+
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const data = await res.json()
+    const jobs = data.jobs ?? []
+    const cosJobs = jobs.filter(j => isColoradoSprings(j.location?.name) && !isBlocked(j.title))
+
+    const results = cosJobs.map(j => ({
+      title: j.title,
+      company,
+      location: 'Colorado Springs, CO',
+      description: stripHtml(j.content),
+      apply_url: j.absolute_url,
+      source: 'greenhouse',
+      source_id: `greenhouse-${slug}-${j.id}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+    }))
+
+    return { ok: true, status: res.status, nationwideCount: jobs.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
+
+export async function fetchSmartRecruitersJobs({ company, slug }) {
+  try {
+    const res = await fetch(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    })
+
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const data = await res.json()
+    const jobs = data.content ?? []
+    const cosJobs = jobs.filter(j => {
+      const loc = j.location ?? {}
+      const locText = `${loc.city ?? ''} ${loc.region ?? ''}`
+      return isColoradoSprings(locText) && !isBlocked(j.name)
+    })
+
+    const results = cosJobs.map(j => ({
+      title: j.name,
+      company,
+      location: 'Colorado Springs, CO',
+      description: `${j.name} at ${company} in Colorado Springs. Click apply to see full details.`,
+      apply_url: j.applyUrl ?? `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
+      source: 'smartrecruiters',
+      source_id: `smartrecruiters-${slug}-${j.id}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+    }))
+
+    return { ok: true, status: res.status, nationwideCount: jobs.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
+
+export const KROGER_SITE_NUMBER = 'CX_2001'
+export const KROGER_COS_LOCATION_ID = 300000190323545
+
+export async function fetchKrogerJobs() {
+  const company = 'King Soopers'
+  const finder = `findReqs;siteNumber=${KROGER_SITE_NUMBER},facetsList=LOCATIONS,limit=25,locationId=${KROGER_COS_LOCATION_ID},radius=25,radiusUnit=MI,sortBy=DISTANCE_ASC`
+  const apiUrl = `https://eluq.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.workLocation&finder=${finder}`
+
+  try {
+    const res = await fetch(apiUrl, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) })
+    if (!res.ok) return { ok: false, status: res.status, results: [] }
+
+    const data = await res.json()
+    const item = data.items?.[0]
+    const reqs = item?.requisitionList ?? []
+
+    const results = reqs.filter(r => isColoradoSprings(r.PrimaryLocation) && !isBlocked(r.Title)).map(r => ({
+      title: r.Title,
+      company,
+      location: 'Colorado Springs, CO',
+      description: `${r.Title} at ${company} in Colorado Springs. ${r.JobSchedule ? `Schedule: ${r.JobSchedule}.` : ''} Click apply to see full details.`.trim(),
+      apply_url: `https://www.krogerfamilycareers.com/en/sites/${KROGER_SITE_NUMBER}/job/${r.Id}`,
+      source: 'oracle-recruiting-cloud',
+      source_id: `orc-kroger-${r.Id}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null, pay_max: null, pay_display: null,
+      lat: r.workLocation?.[0]?.Latitude ?? null,
+      lng: r.workLocation?.[0]?.Longitude ?? null,
+    }))
+
+    return { ok: true, status: res.status, total: item?.TotalJobsCount, nationwideCount: reqs.length, results }
+  } catch (err) {
+    return { ok: false, error: err.message, results: [] }
+  }
+}
