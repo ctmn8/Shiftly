@@ -68,6 +68,7 @@ const WORKDAY_EMPLOYERS = [
   { company: 'La-Z-Boy',       tenant: 'lazboy',       site: 'LZBCareers',         wdVersion: 'wd1' },
   { company: 'RaceTrac',       tenant: 'racetrac',     site: 'Field',              wdVersion: 'wd5' },
   { company: 'Main Event',     tenant: 'daveandbusters', site: 'Main_Event_Careers', wdVersion: 'wd1' },
+  { company: "Einstein Bros. Bagels", tenant: 'coffeeandbagelbrands', site: 'coffeeandbagelbrands', wdVersion: 'wd1' },
 ]
 
 const COS_PATTERN = /colorado\s*springs/i
