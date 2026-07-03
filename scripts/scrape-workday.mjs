@@ -12,11 +12,12 @@
 // without actually fetching the employer's page and checking.
 //
 // Verified employers and what they're actually on, for reference:
-//   Kohl's, Dollar Tree, Lowe's        -> Phenom People (different vendor, needs domain whitelisting we don't have)
+//   Kohl's, Dollar Tree, Advance Auto, Dutch Bros, Maurices -> Phenom People
+//     (see PHENOM_EMPLOYERS below — cracked properly, not a dead end)
 //   Dollar General, Ulta, PetSmart     -> iCIMS (public candidate site is iframe-rendered, not scrapable via plain fetch)
 //   Bath & Body Works                  -> Oracle Taleo
 //   Chipotle, Walgreens                -> Radancy
-//   Five Guys, Dutch Bros              -> neither matched any known vendor signature
+//   Five Guys                          -> matched no known vendor signature
 //
 // King Soopers/Kroger is on Oracle Recruiting Cloud (a third vendor), not
 // Workday — kept in this file rather than a separate one since it's small
@@ -270,12 +271,135 @@ async function fetchLeverJobs({ company, slug }) {
   }
 }
 
+// Phenom People was previously written off as a dead end (needed "domain
+// whitelisting" — turned out that was a wrong diagnosis, not a real vendor
+// limitation). What actually cracked it: watching a real browser navigate
+// to a search-results page and capturing the raw HTML response — turns out
+// Phenom server-renders full job data (title, location, description,
+// Workday apply URL) directly into the page as inline JSON, no widget API
+// calls needed at all. Confirmed via `curl` with only a browser User-Agent
+// header, no cookies, no session.
+//
+// URL pattern: https://{career-domain}/search-results?m=3&lk={city} — some
+// tenants redirect this to a locale-prefixed path (/us/en/search-results),
+// which curl -L follows transparently. `lk` is meant as a location filter,
+// but (same as Workday's searchText) some tenants silently ignore it and
+// return generic/nationwide results regardless — confirmed directly against
+// Academy Sports, Five Below, Michaels, O'Reilly, Rally House, Sleep Number,
+// Sonesta, Panera, 7-Eleven, Aldi, Staples: all return 0 genuine Colorado
+// Springs jobs even though the fetch itself succeeds. Left them out rather
+// than list a broken result as "verified."
+//
+// The job data isn't in a <script> tag or a JSON-LD block — it's raw JSON
+// text embedded directly in the HTML body. Extracting it requires
+// bracket-depth-counting from each "reqId" occurrence (a regex alone
+// truncates on the first nested `}` inside `multi_location_array`).
+const PHENOM_EMPLOYERS = [
+  { company: "Kohl's",          domain: 'careers.kohls.com' },
+  { company: 'Dollar Tree',     domain: 'careers.dollartree.com', localePrefix: true },
+  { company: 'Dutch Bros Coffee', domain: 'careers.dutchbros.com', localePrefix: true },
+  { company: 'Maurices',        domain: 'careers.maurices.com', localePrefix: true },
+  { company: 'Advance Auto Parts', domain: 'jobs.advanceautoparts.com', localePrefix: true },
+]
+
+function extractPhenomJobs(html) {
+  const jobs = []
+  const seen = new Set()
+  const re = /"reqId":"/g
+  let m
+  while ((m = re.exec(html))) {
+    const idx = m.index
+    let depth = 0
+    let i = idx
+    while (i > 0) {
+      if (html[i] === '}') depth++
+      else if (html[i] === '{') {
+        if (depth === 0) break
+        depth--
+      }
+      i--
+    }
+    const start = i
+    depth = 0
+    let j = start
+    while (j < html.length) {
+      if (html[j] === '{') depth++
+      else if (html[j] === '}') {
+        depth--
+        if (depth === 0) break
+      }
+      j++
+    }
+    try {
+      const obj = JSON.parse(html.slice(start, j + 1))
+      if (obj.reqId && !seen.has(obj.reqId)) {
+        seen.add(obj.reqId)
+        jobs.push(obj)
+      }
+    } catch { /* not a real job object at this anchor, skip */ }
+  }
+  return jobs
+}
+
+async function fetchPhenomJobs({ company, domain, localePrefix }) {
+  const path = localePrefix ? '/us/en/search-results' : '/search-results'
+  const url = `https://${domain}${path}?m=3&lk=Colorado%20Springs`
+
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'Accept': 'text/html,application/xhtml+xml',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20000),
+    })
+
+    if (!res.ok) {
+      console.log(`  ${company}: HTTP ${res.status}`)
+      return []
+    }
+
+    const html = await res.text()
+    const allJobs = extractPhenomJobs(html)
+
+    // Same lesson as Workday: never trust the API's own location filter.
+    // Require "colorado springs" literally in the returned location string.
+    const cosJobs = allJobs.filter(j => isColoradoSprings(j.location) && !isBlocked(j.title))
+
+    const results = cosJobs.map(j => ({
+      title: j.title,
+      company,
+      location: 'Colorado Springs, CO',
+      description: (j.descriptionTeaser || '').trim() || `${j.title} at ${company} in Colorado Springs.`,
+      apply_url: j.applyUrl,
+      source: 'phenom-people',
+      source_id: `phenom-${domain}-${j.reqId}`,
+      min_age: 16,
+      tags: [],
+      job_type: 'in-person',
+      pay_min: null,
+      pay_max: null,
+      pay_display: null,
+      lat: j.latitude ? Number(j.latitude) : null,
+      lng: j.longitude ? Number(j.longitude) : null,
+    }))
+
+    console.log(`  ${company}: ${results.length}/${allJobs.length} COS jobs`)
+    return results
+  } catch (err) {
+    console.log(`  ${company}: error (${err.message?.slice(0, 60)})`)
+    return []
+  }
+}
+
 async function main() {
-  console.log('Fetching jobs from verified ATS APIs (Workday + Oracle Recruiting Cloud + Lever)...')
+  console.log('Fetching jobs from verified ATS APIs (Workday + Oracle Recruiting Cloud + Lever + Phenom People)...')
 
   const settled = await Promise.allSettled([
     ...WORKDAY_EMPLOYERS.map(fetchWorkdayJobs),
     ...LEVER_EMPLOYERS.map(fetchLeverJobs),
+    ...PHENOM_EMPLOYERS.map(fetchPhenomJobs),
     fetchKrogerJobs(),
   ])
   const allJobs = settled.flatMap(r => r.status === 'fulfilled' ? r.value : [])
