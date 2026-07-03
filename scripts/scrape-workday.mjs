@@ -17,6 +17,19 @@
 //   Bath & Body Works                  -> Oracle Taleo
 //   Chipotle, Walgreens                -> Radancy
 //   Five Guys, Dutch Bros              -> neither matched any known vendor signature
+//
+// King Soopers/Kroger is on Oracle Recruiting Cloud (a third vendor), not
+// Workday — kept in this file rather than a separate one since it's small
+// and shares the same insert pipeline. Its plain GET API was previously
+// assumed to rate-limit after a few calls; that turned out to be wrong. The
+// real cause: the API's default page (no locationId) always returns 0
+// results — Oracle requires the caller to resolve a free-text city into an
+// internal geography ID first, same as most enterprise search backends.
+// Watched the real site do this in a browser (typed "Colorado Springs" into
+// its location box, picked the autocomplete suggestion) and captured the
+// resulting request: it adds `locationId=300000190323545` to the query.
+// That ID is stable — verified it works from a bare `curl`, no browser,
+// no cookies, no session needed.
 
 import { createClient } from '@supabase/supabase-js'
 
@@ -127,13 +140,71 @@ async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
   }
 }
 
-async function main() {
-  console.log('Fetching jobs from verified Workday ATS APIs...')
+const KROGER_SITE_NUMBER = 'CX_2001'
+const KROGER_COS_LOCATION_ID = 300000190323545
 
-  const settled = await Promise.allSettled(WORKDAY_EMPLOYERS.map(fetchWorkdayJobs))
+async function fetchKrogerJobs() {
+  const company = 'King Soopers'
+  const finder = `findReqs;siteNumber=${KROGER_SITE_NUMBER},facetsList=LOCATIONS,limit=25,locationId=${KROGER_COS_LOCATION_ID},radius=25,radiusUnit=MI,sortBy=DISTANCE_ASC`
+  const apiUrl = `https://eluq.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.workLocation&finder=${finder}`
+
+  try {
+    const res = await fetch(apiUrl, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    })
+
+    if (!res.ok) {
+      console.log(`  ${company}: HTTP ${res.status}`)
+      return []
+    }
+
+    const data = await res.json()
+    const item = data.items?.[0]
+    const reqs = item?.requisitionList ?? []
+
+    // locationId + radius already constrains results to real Colorado
+    // Springs postings (verified: all 25 returned "Colorado Springs, CO,
+    // United States" as PrimaryLocation) — no extra text filtering needed
+    // here, unlike Workday's fuzzy searchText.
+    const results = reqs
+      .filter(r => isColoradoSprings(r.PrimaryLocation) && !isBlocked(r.Title))
+      .map(r => ({
+        title: r.Title,
+        company,
+        location: 'Colorado Springs, CO',
+        description: `${r.Title} at ${company} in Colorado Springs. ${r.JobSchedule ? `Schedule: ${r.JobSchedule}.` : ''} Click apply to see full details.`.trim(),
+        apply_url: `https://www.krogerfamilycareers.com/en/sites/${KROGER_SITE_NUMBER}/job/${r.Id}`,
+        source: 'oracle-recruiting-cloud',
+        source_id: `orc-kroger-${r.Id}`,
+        min_age: 16,
+        tags: [],
+        job_type: 'in-person',
+        pay_min: null,
+        pay_max: null,
+        pay_display: null,
+        lat: r.workLocation?.[0]?.Latitude ?? null,
+        lng: r.workLocation?.[0]?.Longitude ?? null,
+      }))
+
+    console.log(`  ${company}: ${results.length}/${reqs.length} COS jobs (${item?.TotalJobsCount ?? '?'} total nationwide matches)`)
+    return results
+  } catch (err) {
+    console.log(`  ${company}: error (${err.message?.slice(0, 60)})`)
+    return []
+  }
+}
+
+async function main() {
+  console.log('Fetching jobs from verified ATS APIs (Workday + Oracle Recruiting Cloud)...')
+
+  const settled = await Promise.allSettled([
+    ...WORKDAY_EMPLOYERS.map(fetchWorkdayJobs),
+    fetchKrogerJobs(),
+  ])
   const allJobs = settled.flatMap(r => r.status === 'fulfilled' ? r.value : [])
 
-  console.log(`\nTotal Workday COS jobs: ${allJobs.length}`)
+  console.log(`\nTotal COS jobs: ${allJobs.length}`)
 
   if (allJobs.length === 0) return
 
