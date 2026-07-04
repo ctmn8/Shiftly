@@ -43,6 +43,36 @@ export function isColoradoSprings(text) {
   return COS_PATTERN.test(text) || COS_ZIPS.test(text) || COS_METRO_SUBURBS.test(text)
 }
 
+// Colorado Springs city center — used as a real distance check, not just a
+// string match, wherever a vendor's API actually returns coordinates
+// (Phenom People and Kroger's Oracle Recruiting Cloud both do). Text
+// matching alone can't catch a mislabeled posting (city field says
+// "Colorado Springs" but the coordinates are somewhere else entirely) or
+// confirm a borderline metro-suburb case — this is a second, independent
+// signal on top of the regex checks above, not a replacement for them
+// (most vendors, Workday included, don't return coordinates at the search-
+// result level at all, so text matching stays the primary check overall).
+const COS_CENTER = { lat: 38.8339, lng: -104.8214 }
+const MAX_COS_RADIUS_MILES = 30
+
+function haversineMiles(lat1, lng1, lat2, lng2) {
+  const toRad = (d) => (d * Math.PI) / 180
+  const R = 3958.8 // Earth radius in miles
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return R * 2 * Math.asin(Math.sqrt(a))
+}
+
+// Returns true if coords are missing (nothing to check, fall back to text
+// match) or genuinely within range. Returns false only when coordinates are
+// present AND clearly outside the metro area — a real, checkable
+// disagreement with whatever the text said.
+export function isWithinCOSRadius(lat, lng) {
+  if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) return true
+  return haversineMiles(lat, lng, COS_CENTER.lat, COS_CENTER.lng) <= MAX_COS_RADIUS_MILES
+}
+
 export function isWrongCity(text) {
   return OTHER_CO_CITIES.test(text || '')
 }
@@ -197,7 +227,15 @@ export async function fetchPhenomJobs({ company, domain, localePrefix }) {
 
     const html = await res.text()
     const allJobs = extractPhenomJobs(html)
-    const cosJobs = allJobs.filter(j => isColoradoSprings(j.location) && !isBlocked(j.title))
+    // Phenom postings carry real lat/lng — use it as a second, independent
+    // check on top of the text match. A posting whose city text says
+    // "Colorado Springs" but whose actual coordinates land 60 miles away
+    // (a data-entry mistake on the employer's side, a mislabeled multi-
+    // location listing, etc.) gets caught here instead of silently passing.
+    const cosJobs = allJobs.filter(j =>
+      isColoradoSprings(j.location) && !isBlocked(j.title) &&
+      isWithinCOSRadius(j.latitude ? Number(j.latitude) : null, j.longitude ? Number(j.longitude) : null)
+    )
 
     const results = cosJobs.map(j => ({
       title: j.title,
@@ -314,7 +352,13 @@ export async function fetchKrogerJobs() {
     const item = data.items?.[0]
     const reqs = item?.requisitionList ?? []
 
-    const results = reqs.filter(r => isColoradoSprings(r.PrimaryLocation) && !isBlocked(r.Title)).map(r => ({
+    // Same second-check logic as Phenom above: Kroger's requisitions already
+    // carry real workLocation coordinates, so verify distance in addition to
+    // the PrimaryLocation text match instead of trusting the string alone.
+    const results = reqs.filter(r =>
+      isColoradoSprings(r.PrimaryLocation) && !isBlocked(r.Title) &&
+      isWithinCOSRadius(r.workLocation?.[0]?.Latitude ?? null, r.workLocation?.[0]?.Longitude ?? null)
+    ).map(r => ({
       title: r.Title,
       company,
       location: 'Colorado Springs, CO',
