@@ -133,12 +133,49 @@ const TITLE_HARD_BLOCK = [
   'tractor trailer',
 ]
 
+// ── AGE DETECTION ──────────────────────────────────────────────────────────
+// Replaced a static keyword list ('must be 21', 'age 21', '21 years of age',
+// etc.) with an actual numeric extractor. The keyword list missed extremely
+// common real phrasings that don't happen to match one of its exact
+// strings — "18 years or older" doesn't contain the literal substring
+// "18 or older" (the word "years" sits in between), "must be over 21",
+// "no applicants under 21", and "age of 21" all slipped through silently.
+// Pulling out the actual number and comparing it is far more robust than
+// trying to enumerate every phrasing by hand.
+const AGE_PATTERNS = [
+  /must be (?:at least )?(\d{2})\b/,
+  /at least (\d{2})\s*years?/,
+  /minimum age (?:of |is )?(\d{2})/,
+  /(\d{2})\s*years?\s*(?:of age\s*)?(?:or older|or up|and older|and up)/,
+  /(\d{2})\s*(?:or older|or up|and older|and up)\b/,
+  /\b(\d{2})\+/,
+  /(?:must be |applicants? must be )?over (?:the age of )?(\d{2})\b/,
+  /no (?:one|applicants?|candidates?)?\s*under (\d{2})/,
+  /not (?:be )?under (\d{2})/,
+  /age of (\d{2})\b/,
+  /\bage (\d{2})\b/,
+  /(\d{2})\s*(?:minimum|min\.?)\b/,
+]
+
+// Returns the highest explicit minimum-age requirement found in the text, or
+// null if none. Bounded to 16-25 so it doesn't pick up unrelated 2-digit
+// numbers (a wage of "$21" per hour, a store number, etc.) that happen to
+// sit near one of the trigger words.
+export function extractMinAge(text: string): number | null {
+  const t = (text || '').toLowerCase()
+  let found = 0
+  for (const re of AGE_PATTERNS) {
+    const m = t.match(re)
+    if (m) {
+      const num = parseInt(m[1], 10)
+      if (num >= 16 && num <= 25) found = Math.max(found, num)
+    }
+  }
+  return found || null
+}
+
 // ── HARD BLOCK: Description contains explicit disqualifiers ──
 const DESC_HARD_BLOCK = [
-  // 21+ ONLY — cannabis and alcohol service; no HS student qualifies
-  'must be 21', 'age 21', '21 years of age', 'minimum age 21',
-  'at least 21 years', '21 or older', '21+ required',
-
   // Education: diploma/degree REQUIRED (not "pursuing" — teens don't have it yet)
   'high school diploma required', 'hs diploma required',
   'high school diploma or ged required',
@@ -198,8 +235,13 @@ export function detectFlags(title: string, description: string): JobFlags {
     license_needed: /driver.s license|valid license|driver license/.test(t) && !/cdl|commercial driver/.test(t),
     physical_labor: /heavy lifting|standing for|on your feet|physically demanding|lift \d+ lb/.test(t),
     night_shift: /overnight|night shift|3rd shift|midnight|late night/.test(t),
-    // 18+ — valid for seniors, just badge it clearly
-    requires_18: /must be 18|age 18|18 years of age|minimum age 18|18 or older|at least 18|18\+/.test(t),
+    // 18+ — valid for seniors, just badge it clearly. Uses the numeric
+    // extractor now (see extractMinAge above) instead of a fixed phrase
+    // list — a posting that says "21 or older" still trips this flag too
+    // (>=18), which is correct: it's also true that the job requires 18+,
+    // just requires more. The separate 21+ hard block below is what
+    // actually removes those from a 16-18 year old's results entirely.
+    requires_18: (extractMinAge(t) ?? 0) >= 18,
     // Experience preferred but not hard-required
     exp_preferred: /experience preferred|experience a plus|experience helpful|prior experience preferred|experience an asset|preferred experience|some experience/.test(t) &&
                    !/experience required|must have experience|experience necessary/.test(t),
@@ -214,6 +256,12 @@ function preFilter(title: string, description: string, company?: string): boolea
   if (TITLE_HARD_BLOCK.some(w => t.includes(w))) return false
   if (DESC_HARD_BLOCK.some(w => d.includes(w))) return false
   if (COMPANY_HARD_BLOCK.some(w => c.includes(w))) return false
+  // 21+ only (cannabis/alcohol service, gambling, etc.) — no HS student
+  // qualifies. Uses the numeric extractor instead of the old fixed phrase
+  // list ('must be 21', 'age 21', ...), which missed "21 years or older",
+  // "must be over 21", and "no applicants under 21" entirely since none of
+  // those match a hardcoded substring.
+  if ((extractMinAge(t + ' ' + d) ?? 0) >= 21) return false
 
   return true
 }

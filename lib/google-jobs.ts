@@ -79,17 +79,33 @@ async function fetchSearch(search: { q: string; location: string }): Promise<Goo
   }
 }
 
+// SerpAPI's free tier is 100 searches/month. SEARCHES has 14 entries; running
+// all of them every night would be ~420/month, well over quota. Rather than
+// cut breadth (the geographic + local-business queries are exactly what
+// finds small COS-only employers Adzuna/Jooble never see), rotate a slice of
+// 3 through the list by day-of-month — every query still runs roughly once
+// a week, and 3/night x 30 nights = 90/month stays under the cap with room
+// to spare for manual testing.
+const SEARCHES_PER_RUN = 3
+
+function todaysSlice<T>(items: T[], perRun: number): T[] {
+  const day = new Date().getUTCDate() // 1-31
+  const start = (day * perRun) % items.length
+  const slice: T[] = []
+  for (let i = 0; i < perRun; i++) {
+    slice.push(items[(start + i) % items.length])
+  }
+  return slice
+}
+
 export async function fetchGoogleJobs(): Promise<GoogleJob[]> {
   if (!SERPAPI_KEY) {
     console.log('[google-jobs] No SERPAPI_KEY configured, skipping')
     return []
   }
 
-  // NOTE: SerpAPI's free tier is 100 searches/month. SEARCHES has 14 entries,
-  // and this runs once per nightly cron — that's ~420/month, well over quota.
-  // Worth trimming SEARCHES or running this source less often; left as-is here
-  // since that's a cost/coverage tradeoff, not part of the timeout fix.
-  const settled = await Promise.allSettled(SEARCHES.map(fetchSearch))
+  const todaysSearches = todaysSlice(SEARCHES, SEARCHES_PER_RUN)
+  const settled = await Promise.allSettled(todaysSearches.map(fetchSearch))
   const results = settled.flatMap(r => (r.status === 'fulfilled' ? r.value : []))
 
   const seen = new Set<string>()

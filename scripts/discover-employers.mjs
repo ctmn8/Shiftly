@@ -169,9 +169,25 @@ async function main() {
   const candidates = normalized.filter(n => !known.has(fuzzyKey(n)))
   console.log(`${candidates.length} not already known — testing each\n`)
 
+  // Widened from 3 patterns to 6 after checking real hit-rate data from a
+  // manual session: several real employers this session (Advance Auto Parts,
+  // MBK Senior Living) only resolved on a pattern outside the original 3 —
+  // multi-word names in particular often use a hyphenated slug instead of
+  // the words jammed together, and some use www.company.com/careers as a
+  // path instead of a careers. subdomain.
   const domainPatterns = (name) => {
     const slug = domainSlug(name)
-    return [`careers.${slug}.com`, `jobs.${slug}.com`, `${slug}.com`]
+    const hyphenSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const patterns = [
+      `careers.${slug}.com`,
+      `jobs.${slug}.com`,
+      `${slug}.com`,
+    ]
+    if (hyphenSlug !== slug) {
+      patterns.push(`careers.${hyphenSlug}.com`, `jobs.${hyphenSlug}.com`)
+    }
+    patterns.push(`${slug}.com/careers`)
+    return patterns
   }
 
   let foundCount = 0
