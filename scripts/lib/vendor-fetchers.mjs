@@ -6,7 +6,23 @@
 
 const COS_PATTERN = /colorado\s*springs/i
 const COS_ZIPS = /\b809(0[0-9]|1[0-9]|2[0-9]|3[0-9])\b/
-const OTHER_CO_CITIES = /glenwood springs|steamboat springs|manitou springs|sterling,?\s*co\b|pueblo,?\s*co\b|denver,?\s*co\b|boulder,?\s*co\b|fort collins/i
+
+// Real El Paso County / immediate COS-metro suburbs — a teen without a car
+// can plausibly reach these, and job listings from real employers routinely
+// tag the city as the suburb name instead of "Colorado Springs" even for a
+// location inside the metro area. Manitou Springs specifically was wrongly
+// being treated as a city to REJECT (see OTHER_CO_CITIES below, prior
+// version) — it's about 6 miles from downtown Colorado Springs, essentially
+// adjacent, not a separate market the way Denver or Pueblo are.
+const COS_METRO_SUBURBS = /manitou springs|\bfountain,?\s*co\b|widefield|security,?\s*co\b|\bfalcon,?\s*co\b|monument,?\s*co\b|black forest|palmer lake|cimarron hills|\bfalcon\b.*colorado/i
+
+// Cities that are genuinely a different market — a real commute (45+ min to
+// 2+ hours), not the same metro area. Kept separate from COS_METRO_SUBURBS
+// above on purpose: conflating "same state" with "same city" was the exact
+// bug that caused false positives against Target/CVS earlier this session
+// (Glenwood Springs, Steamboat Springs slipping through a "Colorado Springs"
+// keyword search).
+const OTHER_CO_CITIES = /glenwood springs|steamboat springs|sterling,?\s*co\b|pueblo,?\s*co\b|denver,?\s*co\b|boulder,?\s*co\b|fort collins|greeley,?\s*co\b|grand junction|durango,?\s*co\b|aspen,?\s*co\b|vail,?\s*co\b|breckenridge/i
 // Caregiver/QMAP/CNA-style keywords added after auto-discovery found MBK
 // Senior Living (Workday): 6 of 7 real Colorado Springs postings were
 // caregiving or medication-administration roles, which need certification
@@ -24,7 +40,7 @@ const TITLE_HARD_BLOCK = [
 
 export function isColoradoSprings(text) {
   if (!text) return false
-  return COS_PATTERN.test(text) || COS_ZIPS.test(text)
+  return COS_PATTERN.test(text) || COS_ZIPS.test(text) || COS_METRO_SUBURBS.test(text)
 }
 
 export function isWrongCity(text) {
