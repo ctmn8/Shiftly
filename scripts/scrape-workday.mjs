@@ -27,29 +27,53 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY
 )
 
+// Prefix each vendor uses in its source_id (see vendor-fetchers.mjs) —
+// needed to scope stale-job cleanup to exactly one employer's rows, so
+// cleaning up Target's listing can never touch CVS's just because both are
+// source: 'workday'.
+function sourceIdPrefix(sourceType, config) {
+  switch (sourceType) {
+    case 'workday': return `workday-${config.tenant}-`
+    case 'phenom': return `phenom-${config.domain}-`
+    case 'lever': return `lever-${config.slug}-`
+    case 'greenhouse': return `greenhouse-${config.slug}-`
+    case 'smartrecruiters': return `smartrecruiters-${config.slug}-`
+  }
+}
+
 async function main() {
   console.log('Fetching jobs from verified ATS APIs...')
   console.log(`Registry: ${registry.workday.length} Workday, ${registry.phenom.length} Phenom, ${registry.lever.length} Lever, ${registry.greenhouse.length} Greenhouse, ${registry.smartrecruiters.length} SmartRecruiters`)
 
   const jobs = [
-    ...registry.workday.map(e => ({ ...e, fetcher: fetchWorkdayJobs })),
-    ...registry.phenom.map(e => ({ ...e, fetcher: fetchPhenomJobs })),
-    ...registry.lever.map(e => ({ ...e, fetcher: fetchLeverJobs })),
-    ...registry.greenhouse.map(e => ({ ...e, fetcher: fetchGreenhouseJobs })),
-    ...registry.smartrecruiters.map(e => ({ ...e, fetcher: fetchSmartRecruitersJobs })),
+    ...registry.workday.map(e => ({ ...e, sourceType: 'workday', fetcher: fetchWorkdayJobs })),
+    ...registry.phenom.map(e => ({ ...e, sourceType: 'phenom', fetcher: fetchPhenomJobs })),
+    ...registry.lever.map(e => ({ ...e, sourceType: 'lever', fetcher: fetchLeverJobs })),
+    ...registry.greenhouse.map(e => ({ ...e, sourceType: 'greenhouse', fetcher: fetchGreenhouseJobs })),
+    ...registry.smartrecruiters.map(e => ({ ...e, sourceType: 'smartrecruiters', fetcher: fetchSmartRecruitersJobs })),
   ]
 
+  // Track per-employer outcome so stale-job cleanup only runs for employers
+  // whose fetch actually succeeded this run. Nordstrom Rack and Whole Foods
+  // have both hit transient HTTP 500/502s all session — if we cleaned up
+  // "missing" jobs on every run regardless of fetch success, a single flaky
+  // response would wipe out real, still-live postings just because the
+  // vendor's server hiccuped tonight, not because the job was actually filled.
+  const employerOutcomes = []
+
   const settled = await Promise.allSettled([
-    ...jobs.map(async ({ fetcher, company, ...config }) => {
+    ...jobs.map(async ({ fetcher, company, sourceType, ...config }) => {
       const r = await fetcher({ company, ...config })
       if (!r.ok) console.log(`  ${company}: HTTP ${r.status ?? '?'} ${r.error ?? ''}`.trim())
       else console.log(`  ${company}: ${r.results.length}/${r.nationwideCount ?? '?'} COS jobs`)
+      employerOutcomes.push({ company, ok: r.ok, prefix: sourceIdPrefix(sourceType, config), source: sourceType === 'phenom' ? 'phenom-people' : sourceType, sourceIds: r.results.map(j => j.source_id) })
       return r.results
     }),
     (async () => {
       const r = await fetchKrogerJobs()
       if (!r.ok) console.log(`  King Soopers: HTTP ${r.status ?? '?'} ${r.error ?? ''}`.trim())
       else console.log(`  King Soopers: ${r.results.length}/${r.nationwideCount ?? '?'} COS jobs (${r.total ?? '?'} total nationwide)`)
+      employerOutcomes.push({ company: 'King Soopers', ok: r.ok, prefix: 'orc-kroger-', source: 'oracle-recruiting-cloud', sourceIds: r.results.map(j => j.source_id) })
       return r.results
     })(),
   ])
@@ -57,20 +81,45 @@ async function main() {
   const allJobs = settled.flatMap(r => r.status === 'fulfilled' ? r.value : [])
   console.log(`\nTotal COS jobs: ${allJobs.length}`)
 
-  if (allJobs.length === 0) return
+  if (allJobs.length > 0) {
+    const sourceIds = allJobs.map(j => j.source_id)
+    const { data: existing } = await supabase.from('jobs').select('source_id').in('source_id', sourceIds)
+    const existingSet = new Set((existing ?? []).map(r => r.source_id))
+    const newJobs = allJobs.filter(j => !existingSet.has(j.source_id))
 
-  const sourceIds = allJobs.map(j => j.source_id)
-  const { data: existing } = await supabase.from('jobs').select('source_id').in('source_id', sourceIds)
-  const existingSet = new Set((existing ?? []).map(r => r.source_id))
-  const newJobs = allJobs.filter(j => !existingSet.has(j.source_id))
+    console.log(`New after dedup: ${newJobs.length}`)
 
-  console.log(`New after dedup: ${newJobs.length}`)
-
-  if (newJobs.length > 0) {
-    const { error } = await supabase.from('jobs').insert(newJobs)
-    if (error) console.error('Insert error:', error.message)
-    else console.log(`✓ Inserted ${newJobs.length} jobs`)
+    if (newJobs.length > 0) {
+      const { error } = await supabase.from('jobs').insert(newJobs)
+      if (error) console.error('Insert error:', error.message)
+      else console.log(`✓ Inserted ${newJobs.length} jobs`)
+    }
   }
+
+  // Stale-job cleanup: for each employer whose fetch succeeded this run,
+  // delete any DB row under that employer's exact source_id prefix that
+  // ISN'T in today's live result set — it's been filled or taken down.
+  // Skipped entirely for employers whose fetch failed (see comment above).
+  console.log('\nCleaning up stale postings...')
+  let totalRemoved = 0
+  for (const outcome of employerOutcomes) {
+    if (!outcome.ok) continue
+    const { data: existingForEmployer } = await supabase
+      .from('jobs')
+      .select('id, source_id')
+      .eq('source', outcome.source)
+      .like('source_id', `${outcome.prefix}%`)
+    const liveSet = new Set(outcome.sourceIds)
+    const staleIds = (existingForEmployer ?? [])
+      .filter(row => !liveSet.has(row.source_id))
+      .map(row => row.id)
+    if (staleIds.length > 0) {
+      const { error } = await supabase.from('jobs').delete().in('id', staleIds)
+      if (error) console.log(`  ${outcome.company}: cleanup error - ${error.message}`)
+      else { console.log(`  ${outcome.company}: removed ${staleIds.length} stale posting(s)`); totalRemoved += staleIds.length }
+    }
+  }
+  console.log(`Total stale postings removed: ${totalRemoved}`)
 }
 
 main().catch(err => { console.error(err); process.exit(1) })

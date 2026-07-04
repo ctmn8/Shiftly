@@ -422,7 +422,8 @@
       "Southwest Airlines (Phenom, no COS)",
       "Bank of America (Workday, wrong tenant/site guess)",
       "Choice Hotels (Workday, 0 jobs)",
-      "J.B. Hunt (Workday, 0 jobs)"
+      "J.B. Hunt (Workday, 0 jobs)",
+      "Dollar General/Costco/WinCo/Farm & Fleet (iCIMS, AWS WAF CAPTCHA - confirmed platform-wide, 6/6 tenants tested)"
     ]
   }
 }
