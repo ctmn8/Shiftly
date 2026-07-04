@@ -24,6 +24,29 @@ export interface NormalizedJob {
   job_type?: 'in-person' | 'remote' | 'internship'
 }
 
+// Loose match key for cross-source dedup: lowercase, strip punctuation, drop
+// filler words a store-number or location suffix tends to add. Two rows
+// like "Cashier" @ "Target" (from direct Workday scrape) and "Cashier -
+// Store #2189" @ "Target Corporation" (from Google Jobs) should collapse to
+// the same key even though their raw strings differ.
+function looseKey(title: string, company: string): string {
+  const clean = (s: string) => s
+    .toLowerCase()
+    .replace(/store\s*#?\d+/g, '')
+    .replace(/\b(inc|llc|corp|corporation|co)\b\.?/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+  return `${clean(company)}|${clean(title)}`
+}
+
+// Sources that hit an employer's own ATS API directly — these are the
+// authoritative version of a listing (real apply URL straight to the
+// employer, verified location). Aggregator sources scrape the same
+// employer's posting secondhand through Indeed/LinkedIn/Google and often
+// duplicate it. When both exist for the same company+title, keep the
+// direct-API one and skip inserting the aggregator's copy.
+const DIRECT_API_SOURCES = ['workday', 'phenom-people', 'lever', 'oracle-recruiting-cloud', 'greenhouse', 'smartrecruiters']
+
 export async function insertNormalizedJobs(normalized: NormalizedJob[], log: string[]): Promise<number> {
   if (normalized.length === 0) return 0
 
@@ -31,8 +54,26 @@ export async function insertNormalizedJobs(normalized: NormalizedJob[], log: str
   const sourceIds = normalized.map(j => j.source_id)
   const { data: existing } = await supabaseAdmin.from('jobs').select('source_id').in('source_id', sourceIds)
   const existingIds = new Set((existing ?? []).map(r => r.source_id))
-  const newJobs = normalized.filter(j => !existingIds.has(j.source_id))
+  let newJobs = normalized.filter(j => !existingIds.has(j.source_id))
   log.push(`New jobs after dedup: ${newJobs.length}`)
+
+  if (newJobs.length === 0) return 0
+
+  // Cross-source dedup: if a direct-API integration already has this exact
+  // company+title, this aggregator-sourced row is very likely the same real
+  // posting seen secondhand — skip it rather than show the teen two cards
+  // for one job.
+  if (newJobs.length > 0) {
+    const { data: directApiJobs } = await supabaseAdmin
+      .from('jobs')
+      .select('title, company')
+      .in('source', DIRECT_API_SOURCES)
+    const directApiKeys = new Set((directApiJobs ?? []).map(j => looseKey(j.title, j.company)))
+    const beforeCrossDedup = newJobs.length
+    newJobs = newJobs.filter(j => !directApiKeys.has(looseKey(j.title, j.company)))
+    const skipped = beforeCrossDedup - newJobs.length
+    if (skipped > 0) log.push(`Skipped ${skipped} job(s) already covered by a direct-API integration`)
+  }
 
   if (newJobs.length === 0) return 0
 
