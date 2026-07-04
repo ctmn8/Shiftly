@@ -240,7 +240,14 @@ export async function fetchGreenhouseJobs({ company, slug }) {
 
 export async function fetchSmartRecruitersJobs({ company, slug }) {
   try {
-    const res = await fetch(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`, {
+    // SmartRecruiters supports server-side location filtering via ?city= —
+    // confirmed directly against Raising Cane's real API (542 total postings
+    // company-wide; without this the old unfiltered fetch only grabbed the
+    // first 100 and could easily miss a real Colorado Springs match sitting
+    // further back in the list, or falsely report "0 jobs" for an employer
+    // that actually has one). Filtering server-side also means we never
+    // have to paginate through hundreds of unrelated postings client-side.
+    const res = await fetch(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?city=Colorado+Springs&limit=50`, {
       headers: { 'Accept': 'application/json' },
       signal: AbortSignal.timeout(15000),
     })
