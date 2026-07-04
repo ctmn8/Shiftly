@@ -86,6 +86,21 @@ export function stripHtml(html) {
   return (html || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
 }
 
+// A teen without a car cares whether a job is downtown vs. a 20-minute
+// drive to Fountain or Monument — showing the real locality instead of
+// always flattening to "Colorado Springs, CO" (which happened even for
+// jobs whose actual listed location was a specific street address or a
+// named suburb) preserves that. Only fall back to the generic city name
+// when the source didn't give anything more specific than a bare state
+// abbreviation or an empty string.
+export function realLocationOrFallback(rawLocationText) {
+  const cleaned = (rawLocationText || '').trim()
+  if (cleaned.length < 4 || /^co$/i.test(cleaned) || /^colorado$/i.test(cleaned)) {
+    return 'Colorado Springs, CO'
+  }
+  return cleaned
+}
+
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
@@ -117,7 +132,14 @@ export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
     const results = cosJobs.filter(j => !isBlocked(j.title)).map(j => ({
       title: j.title,
       company,
-      location: 'Colorado Springs, CO',
+      // Was always hardcoded to 'Colorado Springs, CO' even when the real
+      // posting said "Manitou Springs" or gave a specific store address
+      // ("9670 Prominent PT, Colorado Springs, CO 80924") — throwing away
+      // real location detail we'd already computed for the filter check
+      // two lines up. Use the actual locationsText when it's substantive;
+      // only fall back to the generic city name if the source didn't give
+      // anything more specific than "CO" or similar.
+      location: realLocationOrFallback(j.locationsText),
       description: stripHtml(j.jobDescription) || `${j.title} at ${company} in Colorado Springs.`,
       apply_url: `${baseUrl}${j.externalPath}`,
       source: 'workday',
@@ -151,7 +173,7 @@ export async function fetchLeverJobs({ company, slug }) {
     const results = cosJobs.map(j => ({
       title: j.text,
       company,
-      location: 'Colorado Springs, CO',
+      location: realLocationOrFallback(j.categories?.location),
       description: (j.descriptionPlain || j.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
         || `${j.text} at ${company} in Colorado Springs.`,
       apply_url: j.hostedUrl,
@@ -240,7 +262,7 @@ export async function fetchPhenomJobs({ company, domain, localePrefix }) {
     const results = cosJobs.map(j => ({
       title: j.title,
       company,
-      location: 'Colorado Springs, CO',
+      location: realLocationOrFallback(j.location),
       description: (j.descriptionTeaser || '').trim() || `${j.title} at ${company} in Colorado Springs.`,
       apply_url: j.applyUrl,
       source: 'phenom-people',
@@ -275,7 +297,7 @@ export async function fetchGreenhouseJobs({ company, slug }) {
     const results = cosJobs.map(j => ({
       title: j.title,
       company,
-      location: 'Colorado Springs, CO',
+      location: realLocationOrFallback(j.location?.name),
       description: stripHtml(j.content),
       apply_url: j.absolute_url,
       source: 'greenhouse',
@@ -319,7 +341,7 @@ export async function fetchSmartRecruitersJobs({ company, slug }) {
     const results = cosJobs.map(j => ({
       title: j.name,
       company,
-      location: 'Colorado Springs, CO',
+      location: realLocationOrFallback(`${j.location?.city ?? ''}, ${j.location?.region ?? 'CO'}`.replace(/^, /, '')),
       description: `${j.name} at ${company} in Colorado Springs. Click apply to see full details.`,
       apply_url: j.applyUrl ?? `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
       source: 'smartrecruiters',
@@ -361,7 +383,7 @@ export async function fetchKrogerJobs() {
     ).map(r => ({
       title: r.Title,
       company,
-      location: 'Colorado Springs, CO',
+      location: realLocationOrFallback(r.PrimaryLocation),
       description: `${r.Title} at ${company} in Colorado Springs. ${r.JobSchedule ? `Schedule: ${r.JobSchedule}.` : ''} Click apply to see full details.`.trim(),
       apply_url: `https://www.krogerfamilycareers.com/en/sites/${KROGER_SITE_NUMBER}/job/${r.Id}`,
       source: 'oracle-recruiting-cloud',
