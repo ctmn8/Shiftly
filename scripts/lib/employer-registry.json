@@ -160,6 +160,11 @@
       "company": "Topgolf",
       "domain": "careers.topgolf.com",
       "localePrefix": true
+    },
+    {
+      "company": "Floor & Decor",
+      "domain": "careers.flooranddecor.com",
+      "localePrefix": true
     }
   ],
   "lever": [
@@ -399,7 +404,9 @@
       "The TJX Companies ,",
       "Ross",
       "Scanscapeusa",
-      "Awesome Home Services"
+      "Awesome Home Services",
+      "Goodyear",
+      "Octapharma Plasma"
     ],
     "unreachable_vendor": [
       "PetSmart (iCIMS, migrated off vanity domain)",
