@@ -112,6 +112,8 @@ async function main() {
             j.pay_min = r.value.pay_min
             j.pay_max = r.value.pay_max
             j.pay_display = r.value.pay_display
+            j.weekly_hours = r.value.weekly_hours
+            j.application_deadline = r.value.application_deadline
           }
         })
         const withPay = workdayNewJobs.filter(j => j.pay_display).length

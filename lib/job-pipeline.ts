@@ -22,6 +22,9 @@ export interface NormalizedJob {
   min_age?: number
   tags?: string[]
   job_type?: 'in-person' | 'remote' | 'internship'
+  posted_at?: string | null
+  weekly_hours?: string | null
+  application_deadline?: string | null
 }
 
 // Loose match key for cross-source dedup: lowercase, strip punctuation, drop
@@ -157,6 +160,14 @@ export async function insertNormalizedJobs(normalized: NormalizedJob[], log: str
         source: j.source,
         source_id: j.source_id,
         job_type: j.job_type ?? 'in-person',
+        posted_at: j.posted_at ?? null,
+        weekly_hours: j.weekly_hours ?? null,
+        application_deadline: j.application_deadline ?? null,
+        // Aggregator sources scrape a listing secondhand through Indeed/
+        // LinkedIn/Google, not the employer's own system directly — never
+        // verified the way a direct-API job is (see is_verified: true in
+        // scripts/lib/vendor-fetchers.mjs for the ATS-integration side).
+        is_verified: false,
       }))
     )
     if (error) throw error

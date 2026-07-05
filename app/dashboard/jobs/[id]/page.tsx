@@ -15,6 +15,27 @@ interface Job {
   apply_url: string
   tags: string[]
   min_age: number
+  is_verified?: boolean
+  posted_at?: string | null
+  weekly_hours?: string | null
+  application_deadline?: string | null
+  url_last_checked_at?: string | null
+}
+
+function timeAgo(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null
+  const days = Math.floor((Date.now() - new Date(isoDate).getTime()) / 86400000)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  if (days < 30) return `${days} day${days === 1 ? '' : 's'} ago`
+  return null
+}
+
+function formatDeadline(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null
+  const d = new Date(dateStr)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export default function JobDetailPage() {
@@ -89,23 +110,47 @@ export default function JobDetailPage() {
 
       {/* Job header */}
       <div className="mb-6">
-        <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 className="flex items-center gap-2" style={{ fontFamily: 'var(--font-fraunces)', fontSize: 32, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 4 }}>
           {job.title}
+          {job.is_verified && (
+            <span title="Verified directly from the employer's own hiring system, not a secondhand listing"
+              style={{ fontSize: 14, color: 'var(--green)', fontFamily: 'var(--font-geist-mono)' }}>
+              ✓
+            </span>
+          )}
         </h1>
-        <div className="text-base mb-3" style={{ color: 'var(--muted)' }}>{job.company} · {job.location}</div>
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="text-base mb-3" style={{ color: 'var(--muted)' }}>
+          {job.company} · {job.location}
+          {timeAgo(job.posted_at) && <> · Posted {timeAgo(job.posted_at)}</>}
+        </div>
+        <div className="flex items-center gap-3 flex-wrap mb-2">
           {job.pay_display && (
             <span className="font-mono text-base font-medium" style={{ color: 'var(--amber)' }}>{job.pay_display}</span>
           )}
           <span style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 9px', borderRadius: 99, color: 'var(--green)', border: '1px solid rgba(56,191,128,0.3)', background: 'rgba(56,191,128,0.08)' }}>
             {job.min_age}+
           </span>
+          {job.weekly_hours && (
+            <span style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 9px', borderRadius: 99, color: 'var(--muted)', border: '1px solid var(--border)' }}>
+              {job.weekly_hours}
+            </span>
+          )}
           {job.tags.slice(0, 3).map(t => (
             <span key={t} style={{ fontFamily: 'var(--font-geist-mono)', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 9px', borderRadius: 99, color: 'var(--muted)', border: '1px solid var(--border)' }}>
               {t}
             </span>
           ))}
         </div>
+        {formatDeadline(job.application_deadline) && (
+          <div className="text-xs" style={{ color: 'var(--muted)' }}>
+            Applications close {formatDeadline(job.application_deadline)}
+          </div>
+        )}
+        {job.url_last_checked_at && (
+          <div className="text-xs mt-1" style={{ color: 'var(--dim)' }}>
+            Link verified {timeAgo(job.url_last_checked_at) ?? 'recently'}
+          </div>
+        )}
       </div>
 
       {/* CTA */}

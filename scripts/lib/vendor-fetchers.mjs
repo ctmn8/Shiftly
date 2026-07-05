@@ -136,6 +136,41 @@ export function extractPayFromText(html) {
   return { pay_min: null, pay_max: null, pay_display: null }
 }
 
+// Same situation as pay: "Anticipated Weekly Hours" sits as plain text in
+// the detail page's HTML description, not a separate structured field.
+// Useful for a teen juggling a school schedule — 20 hrs/week reads very
+// differently than "Full time."
+export function extractWeeklyHoursFromText(html) {
+  const text = (html || '').replace(/<[^>]*>/g, ' ')
+  const m = text.match(/Anticipated Weekly Hours\s*(\d{1,3})/i)
+  if (m) {
+    const hours = parseInt(m[1], 10)
+    if (hours > 0 && hours <= 80) return `${hours} hrs/week`
+  }
+  return null
+}
+
+// Workday's search-level postedOn is relative text ("Posted 3 Days Ago",
+// "Posted Yesterday", "Posted 30+ Days Ago") — converts it to a real
+// timestamp so the UI can show "posted 3 days ago" that stays accurate
+// instead of freezing at whatever it said the day the job was scraped.
+export function parsePostedOnToDate(postedOnText) {
+  const t = (postedOnText || '').toLowerCase()
+  if (/today/.test(t)) return new Date().toISOString()
+  if (/yesterday/.test(t)) {
+    const d = new Date()
+    d.setDate(d.getDate() - 1)
+    return d.toISOString()
+  }
+  const m = t.match(/(\d+)\+?\s*days?\s*ago/)
+  if (m) {
+    const d = new Date()
+    d.setDate(d.getDate() - parseInt(m[1], 10))
+    return d.toISOString()
+  }
+  return null
+}
+
 // Fetches a single Workday job's detail page for its richer description +
 // embedded pay range. Deliberately NOT called for every job on every run —
 // see scrape-workday.mjs, which only enriches jobs that are actually new
@@ -154,9 +189,15 @@ export async function fetchWorkdayJobDetail({ tenant, wdVersion, site, externalP
     const info = data.jobPostingInfo
     if (!info) return null
     const pay = extractPayFromText(info.jobDescription)
+    const weeklyHours = extractWeeklyHoursFromText(info.jobDescription)
     return {
       description: stripHtml(info.jobDescription).slice(0, 1500) || null,
       ...pay,
+      weekly_hours: weeklyHours,
+      // endDate is a real structured field (unlike pay/hours, which only
+      // exist as plain text in the description) — Workday's own posting
+      // expiration date, when the employer set one.
+      application_deadline: info.endDate || null,
     }
   } catch {
     return null
@@ -210,6 +251,16 @@ export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
       tags: [],
       job_type: 'in-person',
       pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+      // "Posted 3 Days Ago" -> a real timestamp, so the UI can show
+      // freshness that stays accurate instead of freezing at whatever the
+      // relative text said the day this job was first scraped.
+      posted_at: parsePostedOnToDate(j.postedOn),
+      weekly_hours: null, application_deadline: null,
+      // Every direct-API source hits the employer's own ATS system
+      // directly — real apply URL, verified location, no secondhand
+      // aggregator scrape in between. "Verified" distinguishes that from
+      // an Adzuna/Jooble/Google Jobs row scraped through Indeed/LinkedIn.
+      is_verified: true,
       // Transient — not a DB column, stripped before insert. Carries what
       // fetchWorkdayJobDetail needs to enrich this specific job later, only
       // if it turns out to be genuinely new this run (see scrape-workday.mjs).
@@ -249,6 +300,8 @@ export async function fetchLeverJobs({ company, slug }) {
       tags: [],
       job_type: 'in-person',
       pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+      posted_at: null, weekly_hours: null, application_deadline: null,
+      is_verified: true,
     }))
 
     return { ok: true, status: res.status, nationwideCount: postings.length, results }
@@ -339,6 +392,11 @@ export async function fetchPhenomJobs({ company, domain, localePrefix }) {
       pay_min: null, pay_max: null, pay_display: null,
       lat: j.latitude ? Number(j.latitude) : null,
       lng: j.longitude ? Number(j.longitude) : null,
+      // Phenom's postedDate is already a real timestamp (unlike Workday's
+      // relative "Posted 3 Days Ago" text), so no parsing needed here.
+      posted_at: j.postedDate || null,
+      weekly_hours: null, application_deadline: null,
+      is_verified: true,
     }))
 
     return { ok: true, status: res.status, nationwideCount: allJobs.length, results }
@@ -372,6 +430,9 @@ export async function fetchGreenhouseJobs({ company, slug }) {
       tags: [],
       job_type: 'in-person',
       pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+      posted_at: j.updated_at || null,
+      weekly_hours: null, application_deadline: null,
+      is_verified: true,
     }))
 
     return { ok: true, status: res.status, nationwideCount: jobs.length, results }
@@ -416,6 +477,9 @@ export async function fetchSmartRecruitersJobs({ company, slug }) {
       tags: [],
       job_type: 'in-person',
       pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+      posted_at: j.releasedDate || null,
+      weekly_hours: null, application_deadline: null,
+      is_verified: true,
     }))
 
     return { ok: true, status: res.status, nationwideCount: jobs.length, results }
@@ -460,6 +524,9 @@ export async function fetchKrogerJobs() {
       pay_min: null, pay_max: null, pay_display: null,
       lat: r.workLocation?.[0]?.Latitude ?? null,
       lng: r.workLocation?.[0]?.Longitude ?? null,
+      posted_at: r.PostedDate || null,
+      weekly_hours: null, application_deadline: null,
+      is_verified: true,
     }))
 
     return { ok: true, status: res.status, total: item?.TotalJobsCount, nationwideCount: reqs.length, results }

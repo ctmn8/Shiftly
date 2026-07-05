@@ -12,6 +12,21 @@ interface Job {
   distance_miles?: number
   explanation?: string
   is_top?: boolean
+  is_verified?: boolean
+  posted_at?: string | null
+}
+
+// "Posted 3 days ago" — same relative-time framing Workday's own postedOn
+// text uses, but computed from the real posted_at timestamp so it stays
+// accurate on every page view instead of freezing at whatever it said the
+// day the job was scraped.
+function timeAgo(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null
+  const days = Math.floor((Date.now() - new Date(isoDate).getTime()) / 86400000)
+  if (days <= 0) return 'Posted today'
+  if (days === 1) return 'Posted yesterday'
+  if (days < 30) return `Posted ${days}d ago`
+  return null // stale enough that a specific day count isn't meaningfully useful
 }
 
 const COMPANY_ICONS: Record<string, { bg: string; border: string; color: string; abbr: string }> = {
@@ -62,11 +77,14 @@ export default function JobCard({ job }: { job: Job }) {
             {icon.abbr}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-[15px] leading-tight" style={{ color: 'var(--text)', fontFamily: 'var(--font-fraunces)' }}>
+            <div className="font-semibold text-[15px] leading-tight flex items-center gap-1.5" style={{ color: 'var(--text)', fontFamily: 'var(--font-fraunces)' }}>
               {job.title} — {job.company}
+              {job.is_verified && (
+                <span title="Verified directly from the employer's own hiring system, not a secondhand listing" style={{ color: 'var(--green)', fontSize: 11, fontFamily: 'var(--font-geist-mono)' }}>✓</span>
+              )}
             </div>
             <div className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-              {job.location}{dist ? ` · ${dist}` : ''}
+              {job.location}{dist ? ` · ${dist}` : ''}{timeAgo(job.posted_at) ? ` · ${timeAgo(job.posted_at)}` : ''}
             </div>
           </div>
           {job.pay_display && (
@@ -136,8 +154,15 @@ export default function JobCard({ job }: { job: Job }) {
         {icon.abbr}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{job.title}</div>
-        <div className="text-xs" style={{ color: 'var(--muted)' }}>{job.company}{job.location ? ` · ${job.location.split(',')[0]}` : ''}</div>
+        <div className="text-sm font-medium truncate flex items-center gap-1" style={{ color: 'var(--text)' }}>
+          {job.title}
+          {job.is_verified && (
+            <span title="Verified directly from the employer's own hiring system" style={{ color: 'var(--green)', fontSize: 10, flexShrink: 0 }}>✓</span>
+          )}
+        </div>
+        <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>
+          {job.company}{job.location ? ` · ${job.location.split(',')[0]}` : ''}{timeAgo(job.posted_at) ? ` · ${timeAgo(job.posted_at)}` : ''}
+        </div>
       </div>
       <div className="text-right flex-shrink-0">
         {job.pay_display && (
