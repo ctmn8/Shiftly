@@ -123,6 +123,9 @@ const TITLE_HARD_BLOCK = [
   'physician', 'doctor ', 'pharmacist', 'dentist',
   'licensed therapist', 'licensed counselor', 'licensed social worker',
   'licensed electrician', 'licensed plumber',
+  'occupational therapist', 'physical therapist', 'speech therapist',
+  'respiratory therapist', 'physical therapy assistant',
+  'plumbing tech', 'plumber', 'electrician',
 
   // Requires college degree — not a title issue, but degree-only roles
   'software engineer', 'data engineer', 'machine learning',
@@ -248,6 +251,14 @@ export function detectFlags(title: string, description: string): JobFlags {
   }
 }
 
+// Craigslist/board postings often arrive with no description (empty string),
+// leaving the LLM classifier only a title to judge — not enough signal to
+// catch "$250-$750/week answering texts" wire-transfer/mystery-shopper scam
+// ads. These titles have a recognizable shape regardless of category:
+// emoji-wrapped, remote, and advertising a suspiciously specific weekly range.
+const SCAM_TITLE_PATTERN = /\$\d+\s*[-–]\s*\$?\d+\s*\/\s*week/i
+const SCAM_EMOJI_PATTERN = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u
+
 function preFilter(title: string, description: string, company?: string): boolean {
   const t = title.toLowerCase()
   const d = (description ?? '').toLowerCase()
@@ -256,6 +267,7 @@ function preFilter(title: string, description: string, company?: string): boolea
   if (TITLE_HARD_BLOCK.some(w => t.includes(w))) return false
   if (DESC_HARD_BLOCK.some(w => d.includes(w))) return false
   if (COMPANY_HARD_BLOCK.some(w => c.includes(w))) return false
+  if (SCAM_TITLE_PATTERN.test(title) && SCAM_EMOJI_PATTERN.test(title)) return false
   // 21+ only (cannabis/alcohol service, gambling, etc.) — no HS student
   // qualifies. Uses the numeric extractor instead of the old fixed phrase
   // list ('must be 21', 'age 21', ...), which missed "21 years or older",
