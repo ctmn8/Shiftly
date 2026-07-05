@@ -67,14 +67,14 @@ async function main() {
       const r = await fetcher({ company, ...config })
       if (!r.ok) console.log(`  ${company}: HTTP ${r.status ?? '?'} ${r.error ?? ''}`.trim())
       else console.log(`  ${company}: ${r.results.length}/${r.nationwideCount ?? '?'} COS jobs`)
-      employerOutcomes.push({ company, ok: r.ok, prefix: sourceIdPrefix(sourceType, config), source: sourceType === 'phenom' ? 'phenom-people' : sourceType, sourceIds: r.results.map(j => j.source_id) })
+      employerOutcomes.push({ company, ok: r.ok, prefix: sourceIdPrefix(sourceType, config), source: sourceType === 'phenom' ? 'phenom-people' : sourceType, sourceIds: r.results.map(j => j.source_id), error: r.error ?? (r.status ? `HTTP ${r.status}` : null) })
       return r.results
     }),
     (async () => {
       const r = await fetchKrogerJobs()
       if (!r.ok) console.log(`  King Soopers: HTTP ${r.status ?? '?'} ${r.error ?? ''}`.trim())
       else console.log(`  King Soopers: ${r.results.length}/${r.nationwideCount ?? '?'} COS jobs (${r.total ?? '?'} total nationwide)`)
-      employerOutcomes.push({ company: 'King Soopers', ok: r.ok, prefix: 'orc-kroger-', source: 'oracle-recruiting-cloud', sourceIds: r.results.map(j => j.source_id) })
+      employerOutcomes.push({ company: 'King Soopers', ok: r.ok, prefix: 'orc-kroger-', source: 'oracle-recruiting-cloud', sourceIds: r.results.map(j => j.source_id), error: r.error ?? (r.status ? `HTTP ${r.status}` : null) })
       return r.results
     })(),
   ])
@@ -151,6 +151,40 @@ async function main() {
     }
   }
   console.log(`Total stale postings removed: ${totalRemoved}`)
+
+  // Health tracking: Nordstrom Rack and Whole Foods have both failed
+  // intermittently all session with no signal anywhere that they need a
+  // look — a genuinely broken integration (tenant migrated, API changed
+  // shape, etc.) would fail silently forever otherwise, indistinguishable
+  // in the logs from an ordinary one-off network blip. Track a consecutive-
+  // failure streak per employer; a single bad night stays quiet, but a
+  // real pattern gets flagged loudly enough to actually notice.
+  console.log('\nChecking employer health...')
+  const FAILURE_STREAK_WARNING_THRESHOLD = 3
+  for (const outcome of employerOutcomes) {
+    const { data: existingHealth } = await supabase
+      .from('employer_health')
+      .select('consecutive_failures')
+      .eq('company', outcome.company)
+      .maybeSingle()
+
+    const priorStreak = existingHealth?.consecutive_failures ?? 0
+    const newStreak = outcome.ok ? 0 : priorStreak + 1
+
+    await supabase.from('employer_health').upsert({
+      company: outcome.company,
+      source: outcome.source,
+      consecutive_failures: newStreak,
+      last_run_ok: outcome.ok,
+      last_success_at: outcome.ok ? new Date().toISOString() : undefined,
+      last_checked_at: new Date().toISOString(),
+      last_error: outcome.ok ? null : (outcome.error ?? 'unknown error'),
+    }, { onConflict: 'company' })
+
+    if (newStreak >= FAILURE_STREAK_WARNING_THRESHOLD) {
+      console.log(`  ⚠ ${outcome.company}: failed ${newStreak} runs in a row — worth checking whether the integration actually broke`)
+    }
+  }
 }
 
 main().catch(err => { console.error(err); process.exit(1) })
