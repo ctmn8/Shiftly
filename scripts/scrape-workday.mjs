@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path'
 import {
   fetchWorkdayJobs, fetchLeverJobs, fetchPhenomJobs,
   fetchGreenhouseJobs, fetchSmartRecruitersJobs, fetchKrogerJobs,
+  fetchWorkdayJobDetail,
 } from './lib/vendor-fetchers.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -90,9 +91,39 @@ async function main() {
     console.log(`New after dedup: ${newJobs.length}`)
 
     if (newJobs.length > 0) {
-      const { error } = await supabase.from('jobs').insert(newJobs)
+      // Enrich only genuinely new jobs with a per-job detail-page fetch —
+      // real pay range + fuller description. Workday's search-level
+      // response has zero salary fields at all (verified directly), so
+      // every job was inserting pay_min/pay_max/pay_display as null
+      // regardless of whether the employer actually publishes one. Scoped
+      // to new jobs only so this doesn't add ~180 extra HTTP requests to
+      // every single nightly run — already-known jobs keep whatever they
+      // were enriched with the night they were first inserted.
+      const workdayNewJobs = newJobs.filter(j => j._workdayMeta)
+      if (workdayNewJobs.length > 0) {
+        console.log(`Enriching ${workdayNewJobs.length} new Workday job(s) with pay/description detail...`)
+        const enrichments = await Promise.allSettled(
+          workdayNewJobs.map(j => fetchWorkdayJobDetail(j._workdayMeta))
+        )
+        workdayNewJobs.forEach((j, i) => {
+          const r = enrichments[i]
+          if (r.status === 'fulfilled' && r.value) {
+            if (r.value.description) j.description = r.value.description
+            j.pay_min = r.value.pay_min
+            j.pay_max = r.value.pay_max
+            j.pay_display = r.value.pay_display
+          }
+        })
+        const withPay = workdayNewJobs.filter(j => j.pay_display).length
+        console.log(`  Found real pay data for ${withPay}/${workdayNewJobs.length}`)
+      }
+
+      // Strip the transient enrichment metadata — not a real DB column.
+      const toInsert = newJobs.map(({ _workdayMeta, ...j }) => j)
+
+      const { error } = await supabase.from('jobs').insert(toInsert)
       if (error) console.error('Insert error:', error.message)
-      else console.log(`✓ Inserted ${newJobs.length} jobs`)
+      else console.log(`✓ Inserted ${toInsert.length} jobs`)
     }
   }
 

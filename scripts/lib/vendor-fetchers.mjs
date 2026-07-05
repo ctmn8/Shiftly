@@ -101,6 +101,68 @@ export function realLocationOrFallback(rawLocationText) {
   return cleaned
 }
 
+// Workday's search-level jobPostings response has zero salary fields at
+// all (verified directly — title/externalPath/timeType/locationsText/
+// postedOn/bulletFields, nothing else) — every direct-API job was getting
+// pay_min/pay_max/pay_display inserted as null regardless of whether the
+// employer actually publishes a pay range, which most now legally must in
+// Colorado. The real pay range only shows up in the individual job's
+// detail-page HTML, embedded as plain text inside a "Pay Range" section,
+// not a separate structured field — hence a text regex, not a JSON key.
+export function extractPayFromText(html) {
+  const text = (html || '').replace(/<[^>]*>/g, ' ')
+
+  // Hourly range: "$17.16 - $26.16"
+  let m = text.match(/\$(\d{1,3}(?:\.\d{2})?)\s*[-–—]\s*\$(\d{1,3}(?:\.\d{2})?)\s*(?:per hour|\/hour|\/hr|hourly)?/i)
+  if (m) {
+    const min = parseFloat(m[1]), max = parseFloat(m[2])
+    if (min < 200 && max < 200) return { pay_min: min, pay_max: max, pay_display: `$${m[1]} - $${m[2]}/hr` }
+  }
+
+  // Annual range: "$45,000 - $60,000"
+  m = text.match(/\$([\d,]{4,7})\s*[-–—]\s*\$([\d,]{4,7})\s*(?:per year|\/year|annually)?/i)
+  if (m) {
+    const min = parseInt(m[1].replace(/,/g, ''), 10), max = parseInt(m[2].replace(/,/g, ''), 10)
+    if (min >= 10000) return { pay_min: min, pay_max: max, pay_display: `$${m[1]} - $${m[2]}/yr` }
+  }
+
+  // Single hourly rate: "$18.50 per hour"
+  m = text.match(/\$(\d{1,3}(?:\.\d{2})?)\s*(?:per hour|\/hour|\/hr|hourly)/i)
+  if (m) {
+    const v = parseFloat(m[1])
+    if (v < 200) return { pay_min: v, pay_max: v, pay_display: `$${m[1]}/hr` }
+  }
+
+  return { pay_min: null, pay_max: null, pay_display: null }
+}
+
+// Fetches a single Workday job's detail page for its richer description +
+// embedded pay range. Deliberately NOT called for every job on every run —
+// see scrape-workday.mjs, which only enriches jobs that are actually new
+// this run (already-known jobs keep whatever they were enriched with the
+// night they were first inserted), keeping the extra per-job HTTP request
+// bounded to the delta instead of ~180 extra fetches every single night.
+export async function fetchWorkdayJobDetail({ tenant, wdVersion, site, externalPath }) {
+  try {
+    const url = `https://${tenant}.${wdVersion}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${externalPath}`
+    const res = await fetch(url, {
+      headers: { 'Accept': 'application/json', 'User-Agent': BROWSER_UA },
+      signal: AbortSignal.timeout(12000),
+    })
+    if (!res.ok) return null
+    const data = await res.json()
+    const info = data.jobPostingInfo
+    if (!info) return null
+    const pay = extractPayFromText(info.jobDescription)
+    return {
+      description: stripHtml(info.jobDescription).slice(0, 1500) || null,
+      ...pay,
+    }
+  } catch {
+    return null
+  }
+}
+
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
@@ -148,6 +210,10 @@ export async function fetchWorkdayJobs({ company, tenant, site, wdVersion }) {
       tags: [],
       job_type: 'in-person',
       pay_min: null, pay_max: null, pay_display: null, lat: null, lng: null,
+      // Transient — not a DB column, stripped before insert. Carries what
+      // fetchWorkdayJobDetail needs to enrich this specific job later, only
+      // if it turns out to be genuinely new this run (see scrape-workday.mjs).
+      _workdayMeta: { tenant, wdVersion, site, externalPath: j.externalPath },
     }))
 
     return { ok: true, status: res.status, total: data.total, nationwideCount: postings.length, results }
