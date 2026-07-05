@@ -101,6 +101,33 @@ export function realLocationOrFallback(rawLocationText) {
   return cleaned
 }
 
+// Workday only gives us a location string (e.g. "9670 Prominent PT, Colorado
+// Springs, CO 80924") — no coordinates, unlike Phenom/Kroger which return
+// real lat/lng directly. Without coordinates, distance_miles never renders
+// for Workday jobs even though the real address is captured. Nominatim
+// (OpenStreetMap) is free and requires no API key, but its usage policy caps
+// requests at 1/sec and requires an identifying User-Agent — callers must
+// geocode sequentially with a delay, not in parallel.
+const geocodeCache = new Map()
+export async function geocodeLocation(locationText) {
+  if (!locationText) return { lat: null, lng: null }
+  if (geocodeCache.has(locationText)) return geocodeCache.get(locationText)
+  try {
+    const params = new URLSearchParams({ q: `${locationText}, USA`, format: 'json', limit: '1' })
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+      headers: { 'User-Agent': 'Shiftly-JobBoard/1.0 (teen job board; contact: collinthomson.microsoft@gmail.com)' },
+      signal: AbortSignal.timeout(8000),
+    })
+    const result = res.ok
+      ? await res.json().then(data => data[0] ? { lat: Number(data[0].lat), lng: Number(data[0].lon) } : { lat: null, lng: null })
+      : { lat: null, lng: null }
+    geocodeCache.set(locationText, result)
+    return result
+  } catch {
+    return { lat: null, lng: null }
+  }
+}
+
 // Workday's search-level jobPostings response has zero salary fields at
 // all (verified directly — title/externalPath/timeType/locationsText/
 // postedOn/bulletFields, nothing else) — every direct-API job was getting
