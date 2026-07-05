@@ -100,7 +100,7 @@ export async function insertNormalizedJobs(normalized: NormalizedJob[], log: str
   // (3 batches × N providers). Remainder retries naturally next cron run.
   log.push(`Classifying... (${needsClassification.length} candidates)`)
   const classifications = await classifyJobs(
-    needsClassification.map(j => ({ title: j.title, company: j.company, description: j.description })),
+    needsClassification.map(j => ({ title: j.title, company: j.company, description: j.description, pay_display: j.pay_display })),
     log
   )
 
