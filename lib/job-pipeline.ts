@@ -29,14 +29,25 @@ export interface NormalizedJob {
 // like "Cashier" @ "Target" (from direct Workday scrape) and "Cashier -
 // Store #2189" @ "Target Corporation" (from Google Jobs) should collapse to
 // the same key even though their raw strings differ.
-function looseKey(title: string, company: string): string {
+//
+// Also folds in a rough locality (first comma-delimited segment of the
+// location string, e.g. "9670 Prominent PT" or "Manitou Springs"). Now that
+// direct-API jobs carry real street addresses/suburb names instead of a
+// flattened "Colorado Springs, CO" for every row, a large employer with
+// multiple real COS-area locations (Target's north-side store vs. its
+// south-side store) needs the locality in the key too — otherwise two
+// genuinely different "Cashier" @ "Target" openings at different stores
+// would incorrectly collapse into a single loose-match key and one of them
+// would get silently dropped as a "duplicate" of the other.
+function looseKey(title: string, company: string, location?: string): string {
   const clean = (s: string) => s
     .toLowerCase()
     .replace(/store\s*#?\d+/g, '')
     .replace(/\b(inc|llc|corp|corporation|co)\b\.?/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-  return `${clean(company)}|${clean(title)}`
+  const locality = clean((location ?? '').split(',')[0] ?? '')
+  return `${clean(company)}|${clean(title)}|${locality}`
 }
 
 // Sources that hit an employer's own ATS API directly — these are the
@@ -66,11 +77,11 @@ export async function insertNormalizedJobs(normalized: NormalizedJob[], log: str
   if (newJobs.length > 0) {
     const { data: directApiJobs } = await supabaseAdmin
       .from('jobs')
-      .select('title, company')
+      .select('title, company, location')
       .in('source', DIRECT_API_SOURCES)
-    const directApiKeys = new Set((directApiJobs ?? []).map(j => looseKey(j.title, j.company)))
+    const directApiKeys = new Set((directApiJobs ?? []).map(j => looseKey(j.title, j.company, j.location)))
     const beforeCrossDedup = newJobs.length
-    newJobs = newJobs.filter(j => !directApiKeys.has(looseKey(j.title, j.company)))
+    newJobs = newJobs.filter(j => !directApiKeys.has(looseKey(j.title, j.company, j.location)))
     const skipped = beforeCrossDedup - newJobs.length
     if (skipped > 0) log.push(`Skipped ${skipped} job(s) already covered by a direct-API integration`)
   }
