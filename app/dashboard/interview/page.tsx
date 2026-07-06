@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
+import { Accordion, Skeleton } from '@heroui/react'
 
 const SECTIONS = [
   {
@@ -102,7 +103,7 @@ interface TailoredQ { q: string; a: string }
 
 export default function InterviewPrepPage() {
   return (
-    <Suspense fallback={<div className="p-7 max-w-2xl" style={{ color: 'var(--muted)' }}>Loading...</div>}>
+    <Suspense fallback={<div className="p-7 max-w-2xl text-muted">Loading...</div>}>
       <InterviewPrepContent />
     </Suspense>
   )
@@ -111,14 +112,9 @@ export default function InterviewPrepPage() {
 function InterviewPrepContent() {
   const searchParams = useSearchParams()
   const jobId = searchParams.get('jobId')
-  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [job, setJob] = useState<TailoredJob | null>(null)
   const [tailored, setTailored] = useState<TailoredQ[] | null>(null)
   const [loadingTailored, setLoadingTailored] = useState(false)
-
-  function toggle(key: string) {
-    setOpen(prev => ({ ...prev, [key]: !prev[key] }))
-  }
 
   useEffect(() => {
     if (!jobId) return
@@ -144,48 +140,44 @@ function InterviewPrepContent() {
 
   return (
     <div className="p-7 max-w-2xl">
-      <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 26, fontWeight: 600, letterSpacing: '-0.015em', marginBottom: 4 }}>
+      <h1 className="text-[26px] font-semibold tracking-tight mb-1" style={{ fontFamily: 'var(--font-fraunces)' }}>
         Interview prep
       </h1>
-      <p className="text-sm mb-2" style={{ color: 'var(--muted)' }}>
+      <p className="text-sm mb-2 text-muted">
         The questions you'll actually get asked — and exactly what to say.
       </p>
-      <Link href="/dashboard/interview/mock" className="inline-flex items-center gap-1.5 text-sm font-medium mb-8" style={{ color: 'var(--amber)' }}>
+      <Link href="/dashboard/interview/mock" className="inline-flex items-center gap-1.5 text-sm font-medium mb-8 text-accent">
         🎙️ Try a mock interview →
       </Link>
 
       {jobId && (
         <div className="mb-8">
-          <div className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: 'var(--amber)' }}>
+          <div className="text-xs font-mono uppercase tracking-widest mb-4 text-accent">
             {job ? `Tailored for ${job.title} at ${job.company}` : 'Loading job...'}
           </div>
           {loadingTailored && (
-            <div className="text-sm px-5 py-4 rounded-xl" style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--muted)' }}>
-              Building questions for this job...
+            <div className="flex flex-col gap-2">
+              {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)}
             </div>
           )}
           {tailored && tailored.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {tailored.map((item, i) => {
-                const key = `tailored-${i}`
-                const isOpen = open[key]
-                return (
-                  <div key={key} style={{ background: 'var(--surface)', border: `1px solid ${isOpen ? 'var(--amber-bdr)' : 'var(--border)'}`, borderRadius: 14, overflow: 'hidden', transition: 'border-color 0.2s' }}>
-                    <button onClick={() => toggle(key)} className="w-full flex items-center justify-between px-5 py-4 text-left">
-                      <span className="text-sm font-medium pr-4" style={{ color: 'var(--text)' }}>{item.q}</span>
-                      <span className="flex-shrink-0 text-base" style={{ color: isOpen ? 'var(--amber)' : 'var(--muted)', transition: 'transform 0.2s', transform: isOpen ? 'rotate(180deg)' : 'none', display: 'inline-block' }}>↓</span>
-                    </button>
-                    {isOpen && (
-                      <div className="px-5 pb-5">
-                        <div className="pt-3" style={{ borderTop: '1px solid var(--border)' }}>
-                          <p className="text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{item.a}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+            <Accordion className="w-full">
+              {tailored.map((item, i) => (
+                <Accordion.Item key={i}>
+                  <Accordion.Heading>
+                    <Accordion.Trigger>
+                      <span className="text-sm font-medium pr-4 text-foreground">{item.q}</span>
+                      <Accordion.Indicator />
+                    </Accordion.Trigger>
+                  </Accordion.Heading>
+                  <Accordion.Panel>
+                    <Accordion.Body>
+                      <p className="text-sm leading-relaxed text-muted">{item.a}</p>
+                    </Accordion.Body>
+                  </Accordion.Panel>
+                </Accordion.Item>
+              ))}
+            </Accordion>
           )}
         </div>
       )}
@@ -193,35 +185,26 @@ function InterviewPrepContent() {
       <div className="flex flex-col gap-8">
         {SECTIONS.map(section => (
           <div key={section.id}>
-            <div className="text-xs font-mono uppercase tracking-widest mb-4" style={{ color: 'var(--amber)' }}>
+            <div className="text-xs font-mono uppercase tracking-widest mb-4 text-accent">
               {section.title}
             </div>
-            <div className="flex flex-col gap-2">
-              {section.questions.map((item, i) => {
-                const key = `${section.id}-${i}`
-                const isOpen = open[key]
-                return (
-                  <div key={key} style={{ background: 'var(--surface)', border: `1px solid ${isOpen ? 'var(--amber-bdr)' : 'var(--border)'}`, borderRadius: 14, overflow: 'hidden', transition: 'border-color 0.2s' }}>
-                    <button
-                      onClick={() => toggle(key)}
-                      className="w-full flex items-center justify-between px-5 py-4 text-left"
-                    >
-                      <span className="text-sm font-medium pr-4" style={{ color: 'var(--text)' }}>{item.q}</span>
-                      <span className="flex-shrink-0 text-base" style={{ color: isOpen ? 'var(--amber)' : 'var(--muted)', transition: 'transform 0.2s', transform: isOpen ? 'rotate(180deg)' : 'none', display: 'inline-block' }}>
-                        ↓
-                      </span>
-                    </button>
-                    {isOpen && (
-                      <div className="px-5 pb-5">
-                        <div className="pt-3" style={{ borderTop: '1px solid var(--border)' }}>
-                          <p className="text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{item.a}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+            <Accordion className="w-full">
+              {section.questions.map((item, i) => (
+                <Accordion.Item key={i}>
+                  <Accordion.Heading>
+                    <Accordion.Trigger>
+                      <span className="text-sm font-medium pr-4 text-foreground">{item.q}</span>
+                      <Accordion.Indicator />
+                    </Accordion.Trigger>
+                  </Accordion.Heading>
+                  <Accordion.Panel>
+                    <Accordion.Body>
+                      <p className="text-sm leading-relaxed text-muted">{item.a}</p>
+                    </Accordion.Body>
+                  </Accordion.Panel>
+                </Accordion.Item>
+              ))}
+            </Accordion>
           </div>
         ))}
       </div>

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { Button, Card, Input, Label, TextArea, TextField, ToggleButton, ToggleButtonGroup, Alert } from '@heroui/react'
 
 interface Resume {
   summary: string
@@ -68,91 +69,79 @@ export default function ResumePage() {
   return (
     <div className="p-7 max-w-2xl">
       <div className="mb-6">
-        <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 26, fontWeight: 600, letterSpacing: '-0.015em', marginBottom: 4 }}>
-          Build your <em style={{ fontStyle: 'italic', fontWeight: 300, color: 'var(--amber)' }}>resume.</em>
+        <h1 className="text-[26px] font-semibold tracking-tight mb-1" style={{ fontFamily: 'var(--font-fraunces)' }}>
+          Build your <em className="italic font-light text-accent">resume.</em>
         </h1>
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>No work history needed — we turn what you've done into real experience.</p>
+        <p className="text-sm text-muted">No work history needed — we turn what you've done into real experience.</p>
       </div>
 
       {!resume ? (
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: 28 }} className="flex flex-col gap-4">
+        <Card variant="default" className="p-7 gap-4">
           <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Your name</label>
-              <input value={name} onChange={e => setName(e.target.value)} placeholder="Jordan Martinez"
-                className="rounded-lg px-4 py-2.5 text-sm outline-none"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>School</label>
-              <input value={school} onChange={e => setSchool(e.target.value)} placeholder="Palmer High School"
-                className="rounded-lg px-4 py-2.5 text-sm outline-none"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-            </div>
+            <TextField value={name} onChange={setName}>
+              <Label className="text-xs font-mono uppercase tracking-wider text-muted">Your name</Label>
+              <Input placeholder="Jordan Martinez" variant="secondary" />
+            </TextField>
+            <TextField value={school} onChange={setSchool}>
+              <Label className="text-xs font-mono uppercase tracking-wider text-muted">School</Label>
+              <Input placeholder="Palmer High School" variant="secondary" />
+            </TextField>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-              What have you done outside school? <span style={{ color: 'var(--dim)' }}>(anything counts)</span>
-            </label>
-            <textarea value={activities} onChange={e => setActivities(e.target.value)}
+          <TextField value={activities} onChange={setActivities}>
+            <Label className="text-xs font-mono uppercase tracking-wider text-muted">
+              What have you done outside school? <span className="text-muted/60">(anything counts)</span>
+            </Label>
+            <TextArea
               placeholder="I've babysat my neighbor's 2 kids every Friday for 2 years. I play varsity soccer and am team captain. I helped at my church food bank last summer for 3 months. I mow lawns in my neighborhood..."
               rows={5}
-              className="rounded-lg px-4 py-3 text-sm outline-none resize-none leading-relaxed"
-              style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-              onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-          </div>
+              variant="secondary"
+            />
+          </TextField>
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Target job type</label>
-            <input value={targetJob} onChange={e => setTargetJob(e.target.value)} placeholder="Food service, retail, barista..."
-              className="rounded-lg px-4 py-2.5 text-sm outline-none"
-              style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-              onBlur={e => e.target.style.borderColor = 'var(--border)'} />
-          </div>
+          <TextField value={targetJob} onChange={setTargetJob}>
+            <Label className="text-xs font-mono uppercase tracking-wider text-muted">Target job type</Label>
+            <Input placeholder="Food service, retail, barista..." variant="secondary" />
+          </TextField>
 
-          {error && <div className="text-sm px-4 py-3 rounded-lg" style={{ background: 'rgba(220,96,96,0.08)', border: '1px solid rgba(220,96,96,0.25)', color: 'var(--red)' }}>{error}</div>}
+          {error && (
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{error}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          )}
 
-          <button onClick={generate} disabled={loading || !activities.trim()}
-            className="w-full py-3 rounded-full font-semibold text-sm mt-1 transition-opacity"
-            style={{ background: 'var(--amber)', color: '#0E0C09', opacity: loading || !activities.trim() ? 0.4 : 1 }}>
+          <Button onPress={generate} isDisabled={loading || !activities.trim()} isPending={loading} fullWidth className="rounded-full font-semibold mt-1">
             {loading ? 'Building your resume...' : 'Generate resume →'}
-          </button>
-        </div>
+          </Button>
+        </Card>
       ) : (
         <div>
           {/* Action bar */}
           <div className="flex items-center gap-3 mb-5 flex-wrap">
-            <button onClick={printResume}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-full font-semibold text-sm"
-              style={{ background: 'var(--amber)', color: '#0E0C09' }}>
+            <Button onPress={printResume} className="rounded-full font-semibold">
               ↓ Download PDF
-            </button>
-            <button onClick={() => setResume(null)}
-              className="px-5 py-2.5 rounded-full text-sm"
-              style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--muted)' }}>
+            </Button>
+            <Button onPress={() => setResume(null)} variant="secondary" className="rounded-full">
               Start over
-            </button>
-            <div className="flex items-center gap-1.5 ml-auto">
+            </Button>
+            <ToggleButtonGroup
+              selectionMode="single"
+              selectedKeys={[template]}
+              onSelectionChange={(keys) => {
+                const next = Array.from(keys as Set<string>)[0] as TemplateId | undefined
+                if (next) setTemplate(next)
+              }}
+              className="flex items-center gap-1.5 ml-auto"
+            >
               {TEMPLATES.map(t => (
-                <button key={t.id} onClick={() => setTemplate(t.id)}
-                  title={t.desc}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-medium transition-all"
-                  style={{
-                    background: template === t.id ? 'var(--amber-bg)' : 'var(--surface-2)',
-                    border: `1px solid ${template === t.id ? 'var(--amber-bdr)' : 'var(--border)'}`,
-                    color: template === t.id ? 'var(--amber)' : 'var(--muted)',
-                  }}>
+                <ToggleButton key={t.id} id={t.id} aria-label={t.desc} className="rounded-full text-xs font-medium">
                   {t.label}
-                </button>
+                </ToggleButton>
               ))}
-            </div>
+            </ToggleButtonGroup>
           </div>
 
           {/* Resume preview */}

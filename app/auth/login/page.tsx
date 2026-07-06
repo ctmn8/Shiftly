@@ -5,6 +5,7 @@ import Aurora from '@/components/Aurora'
 import OAuthButtons from '@/components/OAuthButtons'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Alert, Button, Card, Input, Label, TextField } from '@heroui/react'
 
 export default function Login() {
   const router = useRouter()
@@ -38,66 +39,55 @@ export default function Login() {
           Shift<span style={{ color: 'var(--amber)' }}>ly</span>
         </Link>
 
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', backdropFilter: 'blur(20px)', borderRadius: 24, padding: '36px 40px', width: '100%', maxWidth: 400 }}>
-          <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 6 }}>
-            Welcome back
-          </h1>
-          <p className="text-sm mb-6" style={{ color: 'var(--muted)' }}>Sign in to see your job matches.</p>
+        <Card className="w-full max-w-md p-9">
+          <Card.Header>
+            <Card.Title className="text-2xl">Welcome back</Card.Title>
+            <Card.Description>Sign in to see your job matches.</Card.Description>
+          </Card.Header>
 
-          <OAuthButtons next="/dashboard" />
+          <Card.Content className="flex flex-col gap-5">
+            <OAuthButtons next="/dashboard" />
 
-          <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px" style={{ background: 'var(--border)' }} />
-            <span className="text-xs font-mono" style={{ color: 'var(--dim)' }}>or with email</span>
-            <div className="flex-1 h-px" style={{ background: 'var(--border)' }} />
-          </div>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--muted)', fontFamily: 'var(--font-geist-mono)' }}>Email</label>
-              <input
-                type="email" required value={email} onChange={e => setEmail(e.target.value)}
-                placeholder="you@email.com"
-                className="w-full rounded-lg px-4 py-3 text-sm outline-none transition-all"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                onBlur={e => e.target.style.borderColor = 'var(--border)'}
-              />
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-px bg-border" />
+              <span className="text-xs text-muted">or with email</span>
+              <div className="flex-1 h-px bg-border" />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--muted)', fontFamily: 'var(--font-geist-mono)' }}>Password</label>
-                <Link href="/auth/forgot-password" className="text-xs" style={{ color: 'var(--amber)' }}>Forgot?</Link>
-              </div>
-              <input
-                type="password" required value={password} onChange={e => setPassword(e.target.value)}
-                placeholder="Your password"
-                className="w-full rounded-lg px-4 py-3 text-sm outline-none transition-all"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                onBlur={e => e.target.style.borderColor = 'var(--border)'}
-              />
-            </div>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              <TextField isRequired fullWidth name="email" type="email" value={email} onChange={setEmail}>
+                <Label>Email</Label>
+                <Input placeholder="you@email.com" />
+              </TextField>
 
-            {error && (
-              <div className="text-sm px-4 py-3 rounded-lg" style={{ background: 'rgba(220,96,96,0.08)', border: '1px solid rgba(220,96,96,0.25)', color: 'var(--red)' }}>
-                {error}
-              </div>
-            )}
+              <TextField isRequired fullWidth name="password" type="password" value={password} onChange={setPassword}>
+                <div className="flex items-center justify-between">
+                  <Label>Password</Label>
+                  <Link href="/auth/forgot-password" className="text-xs text-accent">Forgot?</Link>
+                </div>
+                <Input placeholder="Your password" />
+              </TextField>
 
-            <button type="submit" disabled={loading}
-              className="w-full py-3 rounded-full font-semibold text-sm mt-2 transition-opacity"
-              style={{ background: 'var(--amber)', color: '#0E0C09', opacity: loading ? 0.6 : 1 }}>
-              {loading ? 'Signing in...' : 'Sign in →'}
-            </button>
-          </form>
+              {error && (
+                <Alert status="danger">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Description>{error}</Alert.Description>
+                  </Alert.Content>
+                </Alert>
+              )}
 
-          <p className="text-sm text-center mt-6" style={{ color: 'var(--muted)' }}>
-            No account?{' '}
-            <Link href="/auth/signup" style={{ color: 'var(--amber)' }}>Create one free</Link>
-          </p>
-        </div>
+              <Button type="submit" fullWidth isPending={loading} isDisabled={loading}>
+                {loading ? 'Signing in...' : 'Sign in →'}
+              </Button>
+            </form>
+
+            <p className="text-sm text-center text-muted">
+              No account?{' '}
+              <Link href="/auth/signup" className="text-accent">Create one free</Link>
+            </p>
+          </Card.Content>
+        </Card>
       </main>
     </>
   )
