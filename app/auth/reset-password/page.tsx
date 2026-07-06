@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import Aurora from '@/components/Aurora'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Alert, Button, Card, Input, Label, TextField } from '@heroui/react'
 
 export default function ResetPassword() {
   const router = useRouter()
@@ -57,73 +58,60 @@ export default function ResetPassword() {
           Shift<span style={{ color: 'var(--amber)' }}>ly</span>
         </Link>
 
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', backdropFilter: 'blur(20px)', borderRadius: 24, padding: '36px 40px', width: '100%', maxWidth: 400 }}>
+        <Card className="w-full max-w-md p-9">
           {invalid ? (
-            <>
-              <div className="text-3xl mb-3">⚠️</div>
-              <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 8 }}>
-                Link expired
-              </h1>
-              <p className="text-sm mb-6" style={{ color: 'var(--muted)' }}>This reset link is invalid or expired. Request a new one.</p>
-              <Link href="/auth/forgot-password" className="text-sm" style={{ color: 'var(--amber)' }}>← Get a new link</Link>
-            </>
+            <Card.Content className="flex flex-col gap-4">
+              <div className="text-3xl">⚠️</div>
+              <Card.Title className="text-xl">Link expired</Card.Title>
+              <Card.Description>This reset link is invalid or expired. Request a new one.</Card.Description>
+              <Link href="/auth/forgot-password" className="text-sm text-accent">← Get a new link</Link>
+            </Card.Content>
           ) : done ? (
-            <>
-              <div className="text-3xl mb-3">✓</div>
-              <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 8 }}>
-                Password updated
-              </h1>
-              <p className="text-sm" style={{ color: 'var(--muted)' }}>Taking you to your dashboard...</p>
-            </>
+            <Card.Content className="flex flex-col gap-4">
+              <div className="text-3xl">✓</div>
+              <Card.Title className="text-xl">Password updated</Card.Title>
+              <Card.Description>Taking you to your dashboard...</Card.Description>
+            </Card.Content>
           ) : !ready ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>Verifying your link...</p>
+            <Card.Content>
+              <p className="text-sm text-muted">Verifying your link...</p>
+            </Card.Content>
           ) : (
             <>
-              <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 6 }}>
-                Set a new password
-              </h1>
-              <p className="text-sm mb-6" style={{ color: 'var(--muted)' }}>Make it at least 8 characters.</p>
+              <Card.Header>
+                <Card.Title className="text-2xl">Set a new password</Card.Title>
+                <Card.Description>Make it at least 8 characters.</Card.Description>
+              </Card.Header>
 
-              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--muted)', fontFamily: 'var(--font-geist-mono)' }}>New password</label>
-                  <input
-                    type="password" required value={password} onChange={e => setPassword(e.target.value)}
-                    placeholder="••••••••" autoFocus
-                    className="w-full rounded-lg px-4 py-3 text-sm outline-none transition-all"
-                    style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                    onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                    onBlur={e => e.target.style.borderColor = 'var(--border)'}
-                  />
-                </div>
+              <Card.Content className="flex flex-col gap-5">
+                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                  <TextField isRequired fullWidth autoFocus name="password" type="password" value={password} onChange={setPassword}>
+                    <Label>New password</Label>
+                    <Input placeholder="••••••••" />
+                  </TextField>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--muted)', fontFamily: 'var(--font-geist-mono)' }}>Confirm password</label>
-                  <input
-                    type="password" required value={confirm} onChange={e => setConfirm(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-lg px-4 py-3 text-sm outline-none transition-all"
-                    style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }}
-                    onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-                    onBlur={e => e.target.style.borderColor = 'var(--border)'}
-                  />
-                </div>
+                  <TextField isRequired fullWidth name="confirm" type="password" value={confirm} onChange={setConfirm}>
+                    <Label>Confirm password</Label>
+                    <Input placeholder="••••••••" />
+                  </TextField>
 
-                {error && (
-                  <div className="text-sm px-4 py-3 rounded-lg" style={{ background: 'rgba(220,96,96,0.08)', border: '1px solid rgba(220,96,96,0.25)', color: 'var(--red)' }}>
-                    {error}
-                  </div>
-                )}
+                  {error && (
+                    <Alert status="danger">
+                      <Alert.Indicator />
+                      <Alert.Content>
+                        <Alert.Description>{error}</Alert.Description>
+                      </Alert.Content>
+                    </Alert>
+                  )}
 
-                <button type="submit" disabled={loading}
-                  className="w-full py-3 rounded-full font-semibold text-sm mt-2 transition-opacity"
-                  style={{ background: 'var(--amber)', color: '#0E0C09', opacity: loading ? 0.6 : 1 }}>
-                  {loading ? 'Updating...' : 'Update password →'}
-                </button>
-              </form>
+                  <Button type="submit" fullWidth isPending={loading} isDisabled={loading}>
+                    {loading ? 'Updating...' : 'Update password →'}
+                  </Button>
+                </form>
+              </Card.Content>
             </>
           )}
-        </div>
+        </Card>
       </main>
     </>
   )

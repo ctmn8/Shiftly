@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import JobCard from '@/components/JobCard'
 import { distanceMiles } from '@/lib/schools'
 import { redirect } from 'next/navigation'
+import { Card, Chip } from '@heroui/react'
 
 export default async function MatchesPage() {
   const cookieStore = await cookies()
@@ -72,18 +73,19 @@ export default async function MatchesPage() {
   const hired = appStats?.filter(a => a.status === 'hired').length ?? 0
 
   return (
-    <div className="p-7" style={{ position: 'relative' }}>
+    <div className="p-7 relative">
       {/* Ambient glow */}
-      <div style={{ position: 'absolute', top: -80, right: -80, width: 320, height: 320, borderRadius: '50%', background: 'radial-gradient(ellipse, rgba(232,160,32,0.05) 0%, transparent 70%)', pointerEvents: 'none' }} />
+      <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(ellipse, var(--color-accent) 0%, transparent 70%)', opacity: 0.05 }} />
 
       {/* Header */}
       <div className="flex items-baseline gap-3 mb-5">
-        <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 26, fontWeight: 600, letterSpacing: '-0.015em' }}>
-          Hey <em style={{ fontStyle: 'italic', fontWeight: 300, color: 'var(--amber)' }}>{name}</em>
+        <h1 className="text-[26px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-fraunces)' }}>
+          Hey <em className="italic font-light text-accent">{name}</em>
         </h1>
-        <span className="text-xs font-mono px-2.5 py-1 rounded-full" style={{ color: 'var(--amber)', border: '1px solid var(--amber-bdr)', background: 'var(--amber-bg)' }}>
+        <Chip color="accent" variant="soft" size="sm" className="font-mono">
           {jobs.length} matches
-        </span>
+        </Chip>
       </div>
 
       {/* Stats row */}
@@ -94,18 +96,18 @@ export default async function MatchesPage() {
             { label: 'Interviews', val: interviews },
             { label: 'Hired', val: hired },
           ].map(({ label, val }) => (
-            <div key={label} className="px-4 py-3 rounded-xl" style={{ background: 'var(--surface)', border: '1px solid var(--border)', minWidth: 90 }}>
-              <div style={{ fontFamily: 'var(--font-fraunces)', fontSize: 22, fontWeight: 600 }}>{val}</div>
-              <div className="text-xs" style={{ color: 'var(--muted)' }}>{label}</div>
-            </div>
+            <Card key={label} variant="default" className="px-4 py-3 min-w-[90px] gap-0">
+              <div className="text-[22px] font-semibold text-foreground" style={{ fontFamily: 'var(--font-fraunces)' }}>{val}</div>
+              <div className="text-xs text-muted">{label}</div>
+            </Card>
           ))}
         </div>
       )}
 
       {jobs.length === 0 ? (
-        <div className="py-16 text-center" style={{ color: 'var(--muted)' }}>
+        <div className="py-16 text-center text-muted">
           <div className="text-4xl mb-4">🔍</div>
-          <div style={{ fontFamily: 'var(--font-fraunces)', fontSize: 20, marginBottom: 8 }}>Fetching jobs for you</div>
+          <div className="text-xl mb-2" style={{ fontFamily: 'var(--font-fraunces)' }}>Fetching jobs for you</div>
           <div className="text-sm">New listings land every night. Check back tomorrow.</div>
         </div>
       ) : (

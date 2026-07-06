@@ -62,6 +62,30 @@ async function fetchPPWORKS(): Promise<DiscoveredJob[]> {
   return jobs
 }
 
+// Craigslist listing pages render the full post body inside
+// <section id="postingbody">...</section> — plain text, no JSON needed.
+// Only descriptions matter here (title/company/location already come from
+// the search-result markup), so a small extractor is enough.
+async function fetchCraigslistDescription(url: string): Promise<string> {
+  try {
+    const res = await fetchViaScraperAPI(url)
+    if (!res.ok) return ''
+    const html = await res.text()
+    const m = html.match(/<section id="postingbody">([\s\S]*?)<\/section>/)
+    if (!m) return ''
+    return m[1]
+      .replace(/QR Code Link to This Post/gi, '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1500)
+  } catch {
+    return ''
+  }
+}
+
 // Craigslist — tons of local small businesses post here exclusively
 async function fetchCraigslist(): Promise<DiscoveredJob[]> {
   const jobs: DiscoveredJob[] = []
@@ -105,6 +129,21 @@ async function fetchCraigslist(): Promise<DiscoveredJob[]> {
         apply_url: href.startsWith('http') ? href : `https://cosprings.craigslist.org${href}`,
         source_id: `craigslist-${href}`.slice(0, 100),
       })
+    }
+  }
+
+  // Every Craigslist posting used to arrive with description: '', leaving
+  // the AI classifier only a title to judge — not enough signal to catch
+  // adult professional roles or scam ads (see lib/groq.ts preFilter). Fetch
+  // real descriptions for a bounded slice regardless of how many search
+  // results matched, so this can't blow the route's 60s time budget.
+  const DESC_FETCH_CAP = 20
+  const withDescriptions = await Promise.allSettled(
+    jobs.slice(0, DESC_FETCH_CAP).map(async j => ({ job: j, description: await fetchCraigslistDescription(j.apply_url) }))
+  )
+  for (const result of withDescriptions) {
+    if (result.status === 'fulfilled' && result.value.description) {
+      result.value.job.description = result.value.description
     }
   }
 

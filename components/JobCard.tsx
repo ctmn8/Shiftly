@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { Card, Chip } from '@heroui/react'
 
 interface Job {
   id: string
@@ -45,131 +46,94 @@ function getCompanyStyle(company: string) {
     if (company.toLowerCase().includes(key.toLowerCase())) return val
   }
   const abbr = company.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-  return { bg: 'rgba(255,248,235,0.07)', border: 'rgba(255,248,235,0.12)', color: '#7A6B54', abbr }
+  return { bg: 'var(--surface-tertiary)', border: 'var(--border)', color: 'var(--muted)', abbr }
 }
+
+const OTHER_TAGS_HIDDEN = ['commission-pay', 'vehicle-needed', 'license-needed', 'night-shift', 'physical', 'remote', 'online', 'work-from-home', 'internship', 'experience', 'resume']
 
 export default function JobCard({ job }: { job: Job }) {
   const icon = getCompanyStyle(job.company)
   const dist = job.distance_miles != null ? `${job.distance_miles.toFixed(1)} mi` : null
+  const posted = timeAgo(job.posted_at)
+
+  const CompanyIcon = (
+    <div
+      className="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-medium flex-shrink-0"
+      style={{ background: icon.bg, border: `1px solid ${icon.border}`, color: icon.color }}
+    >
+      {icon.abbr}
+    </div>
+  )
 
   if (job.is_top) {
     return (
-      <div
-        className="rounded-xl p-5 cursor-pointer transition-all duration-200"
-        style={{
-          borderLeft: '3px solid var(--amber)',
-          borderTop: '1px solid rgba(232,160,32,0.15)',
-          borderRight: '1px solid rgba(232,160,32,0.08)',
-          borderBottom: '1px solid rgba(232,160,32,0.08)',
-          background: 'rgba(232,160,32,0.04)',
-        }}
-        onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 6px 24px rgba(0,0,0,.3), 0 0 0 1px rgba(232,160,32,0.2)')}
-        onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
-      >
-        <div className="text-xs font-mono uppercase tracking-widest mb-3" style={{ color: 'var(--amber)' }}>
-          ⬡ Your best match today
-        </div>
-        <div className="flex items-center gap-3 mb-3">
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-medium flex-shrink-0"
-            style={{ background: icon.bg, border: `1px solid ${icon.border}`, color: icon.color }}
-          >
-            {icon.abbr}
+      <Card className="border-l-4 border-l-accent" variant="secondary">
+        <Card.Content className="gap-3">
+          <div className="text-xs font-mono uppercase tracking-widest text-accent">
+            ⬡ Your best match today
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold text-[15px] leading-tight flex items-center gap-1.5" style={{ color: 'var(--text)', fontFamily: 'var(--font-fraunces)' }}>
-              {job.title} — {job.company}
-              {job.is_verified && (
-                <span title="Verified directly from the employer's own hiring system, not a secondhand listing" style={{ color: 'var(--green)', fontSize: 11, fontFamily: 'var(--font-geist-mono)' }}>✓</span>
-              )}
+          <div className="flex items-center gap-3">
+            {CompanyIcon}
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-[15px] leading-tight flex items-center gap-1.5 text-foreground">
+                {job.title} — {job.company}
+                {job.is_verified && (
+                  <span title="Verified directly from the employer's own hiring system, not a secondhand listing" className="text-success text-[11px] font-mono">✓</span>
+                )}
+              </div>
+              <div className="text-xs mt-0.5 text-muted">
+                {job.location}{dist ? ` · ${dist}` : ''}{posted ? ` · ${posted}` : ''}
+              </div>
             </div>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-              {job.location}{dist ? ` · ${dist}` : ''}{timeAgo(job.posted_at) ? ` · ${timeAgo(job.posted_at)}` : ''}
-            </div>
+            {job.pay_display && (
+              <div className="font-mono text-sm font-medium text-accent flex-shrink-0">
+                {job.pay_display}
+              </div>
+            )}
           </div>
-          {job.pay_display && (
-            <div className="font-mono text-sm font-medium flex-shrink-0" style={{ color: 'var(--amber)' }}>
-              {job.pay_display}
-            </div>
+          {job.explanation && (
+            <p className="text-sm leading-relaxed text-muted">{job.explanation}</p>
           )}
-        </div>
-        {job.explanation && (
-          <p className="text-sm mb-3 leading-relaxed" style={{ color: 'var(--muted)' }}>
-            {job.explanation}
-          </p>
-        )}
-        <div className="flex items-center gap-2 flex-wrap">
-          {job.tags.includes('requires-18')
-            ? <span className="tag-muted" title="Must be 18 — valid for seniors">🎂 18+</span>
-            : <span className="tag-green">16+</span>
-          }
-          {job.tags.includes('exp-preferred') && (
-            <span className="tag-muted" title="Experience helpful but not required">📋 Exp. helpful</span>
-          )}
-          {job.tags.includes('commission-pay') && (
-            <span className="tag-muted" title="Pay includes commission">💰 Commission</span>
-          )}
-          {job.tags.includes('vehicle-needed') && (
-            <span className="tag-muted" title="Reliable transportation helpful">🚗 Car helpful</span>
-          )}
-          {job.tags.includes('license-needed') && (
-            <span className="tag-muted" title="Driver's license may be needed">🪪 License helpful</span>
-          )}
-          {job.tags.includes('night-shift') && (
-            <span className="tag-muted" title="Overnight or late night shifts">🌙 Night shift</span>
-          )}
-          {job.tags.filter(t => !['commission-pay','vehicle-needed','license-needed','night-shift','physical','remote','online','work-from-home','internship','experience','resume'].includes(t)).slice(0, 2).map(t => (
-            <span key={t} className="tag-muted">{t}</span>
-          ))}
-          <Link
-            href={`/dashboard/jobs/${job.id}`}
-            className="ml-auto text-sm font-medium transition-colors"
-            style={{ color: 'var(--amber)' }}
-            onMouseEnter={e => (e.currentTarget.style.color = 'var(--amber-2)')}
-            onMouseLeave={e => (e.currentTarget.style.color = 'var(--amber)')}
-          >
-            How to apply →
-          </Link>
-        </div>
-      </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {job.tags.includes('requires-18')
+              ? <Chip size="sm" title="Must be 18 — valid for seniors">🎂 18+</Chip>
+              : <Chip size="sm" color="success">16+</Chip>
+            }
+            {job.tags.includes('exp-preferred') && <Chip size="sm" title="Experience helpful but not required">📋 Exp. helpful</Chip>}
+            {job.tags.includes('commission-pay') && <Chip size="sm" title="Pay includes commission">💰 Commission</Chip>}
+            {job.tags.includes('vehicle-needed') && <Chip size="sm" title="Reliable transportation helpful">🚗 Car helpful</Chip>}
+            {job.tags.includes('license-needed') && <Chip size="sm" title="Driver's license may be needed">🪪 License helpful</Chip>}
+            {job.tags.includes('night-shift') && <Chip size="sm" title="Overnight or late night shifts">🌙 Night shift</Chip>}
+            {job.tags.filter(t => !OTHER_TAGS_HIDDEN.includes(t)).slice(0, 2).map(t => (
+              <Chip key={t} size="sm">{t}</Chip>
+            ))}
+            <Link href={`/dashboard/jobs/${job.id}`} className="ml-auto text-sm font-medium text-accent hover:text-accent-hover transition-colors">
+              How to apply →
+            </Link>
+          </div>
+        </Card.Content>
+      </Card>
     )
   }
 
   return (
-    <div
-      className="glass-card rounded-xl px-4 py-3.5 flex items-center gap-3 cursor-pointer transition-all duration-200"
-      onMouseEnter={e => {
-        e.currentTarget.style.borderColor = 'var(--amber-bdr)'
-        e.currentTarget.style.boxShadow = '0 0 0 1px rgba(232,160,32,0.1), 0 4px 16px rgba(0,0,0,.25)'
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.borderColor = 'var(--border)'
-        e.currentTarget.style.boxShadow = 'none'
-      }}
-    >
-      <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-medium flex-shrink-0"
-        style={{ background: icon.bg, border: `1px solid ${icon.border}`, color: icon.color }}
-      >
-        {icon.abbr}
-      </div>
+    <Card className="flex-row items-center gap-3 px-4 py-3.5 cursor-pointer hover:border-accent/40 transition-colors" variant="default">
+      {CompanyIcon}
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate flex items-center gap-1" style={{ color: 'var(--text)' }}>
+        <div className="text-sm font-medium truncate flex items-center gap-1 text-foreground">
           {job.title}
           {job.is_verified && (
-            <span title="Verified directly from the employer's own hiring system" style={{ color: 'var(--green)', fontSize: 10, flexShrink: 0 }}>✓</span>
+            <span title="Verified directly from the employer's own hiring system" className="text-success text-[10px] flex-shrink-0">✓</span>
           )}
         </div>
-        <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>
-          {job.company}{job.location ? ` · ${job.location.split(',')[0]}` : ''}{timeAgo(job.posted_at) ? ` · ${timeAgo(job.posted_at)}` : ''}
+        <div className="text-xs truncate text-muted">
+          {job.company}{job.location ? ` · ${job.location.split(',')[0]}` : ''}{posted ? ` · ${posted}` : ''}
         </div>
       </div>
       <div className="text-right flex-shrink-0">
-        {job.pay_display && (
-          <div className="font-mono text-sm font-medium" style={{ color: 'var(--amber)' }}>{job.pay_display}</div>
-        )}
-        {dist && <div className="text-xs" style={{ color: 'var(--dim)' }}>{dist} · 16+</div>}
+        {job.pay_display && <div className="font-mono text-sm font-medium text-accent">{job.pay_display}</div>}
+        {dist && <div className="text-xs text-muted">{dist} · 16+</div>}
       </div>
-    </div>
+    </Card>
   )
 }

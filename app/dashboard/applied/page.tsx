@@ -1,13 +1,14 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { Button, Card, Input, Label, Select, ListBox, Alert } from '@heroui/react'
 
 const STATUSES = [
-  { id: 'applied',      label: 'Applied',       color: '#7A6B54' },
-  { id: 'followed_up',  label: 'Followed up',   color: '#38BF80' },
-  { id: 'interview',    label: 'Interview',      color: '#E8A020' },
-  { id: 'hired',        label: 'Hired! 🎉',      color: '#38BF80' },
-  { id: 'rejected',     label: 'Not this time',  color: '#DC6060' },
+  { id: 'applied',      label: 'Applied' },
+  { id: 'followed_up',  label: 'Followed up' },
+  { id: 'interview',    label: 'Interview' },
+  { id: 'hired',        label: 'Hired! 🎉' },
+  { id: 'rejected',     label: 'Not this time' },
 ]
 
 interface Application {
@@ -73,7 +74,6 @@ export default function AppliedPage() {
     load()
   }
 
-  const statusColor = (s: string) => STATUSES.find(x => x.id === s)?.color ?? '#7A6B54'
   const statusLabel = (s: string) => STATUSES.find(x => x.id === s)?.label ?? s
 
   const followUpSoon = apps.filter(a => {
@@ -86,99 +86,101 @@ export default function AppliedPage() {
     <div className="p-7 max-w-2xl">
       <div className="flex items-baseline justify-between mb-6">
         <div>
-          <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 26, fontWeight: 600, letterSpacing: '-0.015em', marginBottom: 4 }}>
+          <h1 className="text-[26px] font-semibold tracking-tight mb-1" style={{ fontFamily: 'var(--font-fraunces)' }}>
             Applications
           </h1>
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>Track where you've applied and when to follow up.</p>
+          <p className="text-sm text-muted">Track where you've applied and when to follow up.</p>
         </div>
-        <button onClick={() => setAdding(true)}
-          className="px-4 py-2 rounded-full text-sm font-medium"
-          style={{ background: 'var(--amber)', color: '#0E0C09' }}>
-          + Add
-        </button>
+        <Button onPress={() => setAdding(true)} className="rounded-full">+ Add</Button>
       </div>
 
       {/* Follow-up nudge */}
       {followUpSoon.length > 0 && (
-        <div className="mb-5 px-4 py-3 rounded-xl text-sm flex items-start gap-2"
-          style={{ background: 'var(--amber-bg)', border: '1px solid var(--amber-bdr)', color: 'var(--amber)' }}>
-          → <span><strong>{followUpSoon.length} follow-up{followUpSoon.length > 1 ? 's' : ''} due today.</strong> Walk in, ask for the hiring manager, say you applied online.</span>
-        </div>
+        <Alert status="accent" className="mb-5">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>
+              <strong>{followUpSoon.length} follow-up{followUpSoon.length > 1 ? 's' : ''} due today.</strong> Walk in, ask for the hiring manager, say you applied online.
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
       )}
 
       {/* Add form */}
       {adding && (
-        <div className="mb-5 p-5 rounded-xl flex flex-col gap-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Company</label>
-              <input value={newCompany} onChange={e => setNewCompany(e.target.value)} placeholder="Dutch Bros"
-                className="rounded-lg px-3 py-2 text-sm outline-none"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+        <Card className="mb-5" variant="default">
+          <Card.Content className="gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs font-mono uppercase tracking-wider text-muted">Company</Label>
+                <Input value={newCompany} onChange={e => setNewCompany(e.target.value)} placeholder="Dutch Bros" variant="secondary" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs font-mono uppercase tracking-wider text-muted">Role</Label>
+                <Input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Barista" variant="secondary" />
+              </div>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Role</label>
-              <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Barista"
-                className="rounded-lg px-3 py-2 text-sm outline-none"
-                style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              <Label className="text-xs font-mono uppercase tracking-wider text-muted">Follow-up date</Label>
+              <input type="date" value={newFollowup} onChange={e => setNewFollowup(e.target.value)}
+                className="rounded-lg px-3 py-2 text-sm outline-none w-48 bg-surface border border-border text-foreground" style={{ colorScheme: 'dark' }} />
             </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>Follow-up date</label>
-            <input type="date" value={newFollowup} onChange={e => setNewFollowup(e.target.value)}
-              className="rounded-lg px-3 py-2 text-sm outline-none w-48"
-              style={{ background: 'rgba(255,248,235,0.04)', border: '1px solid var(--border)', color: 'var(--text)', colorScheme: 'dark' }} />
-          </div>
-          <div className="flex gap-2">
-            <button onClick={addManual}
-              className="px-5 py-2 rounded-full text-sm font-medium"
-              style={{ background: 'var(--amber)', color: '#0E0C09' }}>Save</button>
-            <button onClick={() => setAdding(false)}
-              className="px-5 py-2 rounded-full text-sm"
-              style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--muted)' }}>Cancel</button>
-          </div>
-        </div>
+            <div className="flex gap-2">
+              <Button onPress={addManual} className="rounded-full">Save</Button>
+              <Button onPress={() => setAdding(false)} variant="secondary" className="rounded-full">Cancel</Button>
+            </div>
+          </Card.Content>
+        </Card>
       )}
 
       {loading ? (
-        <div className="py-16 text-center text-sm" style={{ color: 'var(--muted)' }}>Loading...</div>
+        <div className="py-16 text-center text-sm text-muted">Loading...</div>
       ) : apps.length === 0 ? (
-        <div className="py-16 text-center" style={{ color: 'var(--muted)' }}>
+        <div className="py-16 text-center text-muted">
           <div className="text-4xl mb-4">📋</div>
-          <div style={{ fontFamily: 'var(--font-fraunces)', fontSize: 20, marginBottom: 6 }}>No applications yet</div>
+          <div className="text-xl mb-1.5" style={{ fontFamily: 'var(--font-fraunces)' }}>No applications yet</div>
           <div className="text-sm">When you apply somewhere, add it here so you remember to follow up.</div>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           {apps.map(app => (
-            <div key={app.id} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px' }}>
-              <div className="flex items-start justify-between gap-4">
+            <Card key={app.id} variant="default">
+              <Card.Content className="flex-row items-start justify-between gap-4">
                 <div>
-                  <div className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                  <div className="text-sm font-medium text-foreground">
                     {app.jobs?.title ?? 'Position'} — {app.jobs?.company ?? 'Company'}
                   </div>
                   {app.followup_date && app.status === 'applied' && (
-                    <div className="text-xs mt-1 font-mono" style={{ color: 'var(--muted)' }}>
+                    <div className="text-xs mt-1 font-mono text-muted">
                       Follow up: {new Date(app.followup_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     </div>
                   )}
                 </div>
-                <select
+                <Select
                   value={app.status}
-                  onChange={e => updateStatus(app.id, e.target.value)}
-                  className="text-xs font-mono rounded-full px-3 py-1.5 outline-none"
-                  style={{
-                    background: 'transparent',
-                    border: `1px solid ${statusColor(app.status)}40`,
-                    color: statusColor(app.status),
-                    colorScheme: 'dark',
-                  }}>
-                  {STATUSES.map(s => (
-                    <option key={s.id} value={s.id} style={{ background: '#0E0C09', color: '#F0E6D0' }}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+                  onChange={(key) => {
+                    if (key) updateStatus(app.id, String(key))
+                  }}
+                  className="w-40"
+                  variant="secondary"
+                >
+                  <Select.Trigger className="rounded-full text-xs font-mono">
+                    <Select.Value>{statusLabel(app.status)}</Select.Value>
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {STATUSES.map(s => (
+                        <ListBox.Item key={s.id} id={s.id} textValue={s.label}>
+                          {s.label}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </Card.Content>
+            </Card>
           ))}
         </div>
       )}

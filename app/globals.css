@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@heroui/styles";
 
 :root {
   --bg:        #0E0C09;
@@ -17,14 +18,39 @@
   --red:       #DC6060;
 }
 
+/* Shiftly runs HeroUI's dark theme with the brand's warm amber swapped in for
+   the default blue accent — every soft/hover/focus variant below is derived
+   from --accent via HeroUI's own color-mix() calculations, so this one
+   override recolors buttons, links, chips, and focus rings site-wide. */
+.dark {
+  --accent: #E8A020;
+  --accent-foreground: #17130A;
+  --focus: var(--accent);
+  --link: var(--accent);
+}
+
 * { box-sizing: border-box; }
 
 body {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--background);
+  color: var(--foreground);
   -webkit-font-smoothing: antialiased;
 }
 
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 99px; }
+
+/* Shared hover-glow treatment for cards/buttons across the site */
+@media (prefers-reduced-motion: no-preference) {
+  .glow-hover {
+    transition: box-shadow 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease;
+  }
+  .glow-hover:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 20%, transparent),
+                0 16px 40px color-mix(in oklab, var(--accent) 18%, transparent),
+                0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+}

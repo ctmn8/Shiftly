@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import JobCard from '@/components/JobCard'
 import { distanceMiles } from '@/lib/schools'
+import { Chip, Skeleton, ToggleButton, ToggleButtonGroup, Checkbox, Label, SearchField } from '@heroui/react'
 
 const TAGS = ['food-service', 'retail', 'outdoor', 'customer-service', 'physical', 'flexible', 'weekend', 'part-time']
 
@@ -84,105 +85,99 @@ export default function BrowsePage() {
   return (
     <div className="p-7">
       <div className="flex items-baseline gap-3 mb-5">
-        <h1 style={{ fontFamily: 'var(--font-fraunces)', fontSize: 26, fontWeight: 600, letterSpacing: '-0.015em' }}>
+        <h1 className="text-[26px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-fraunces)' }}>
           All jobs
         </h1>
-        <span className="text-xs font-mono px-2.5 py-1 rounded-full" style={{ color: 'var(--muted)', border: '1px solid var(--border)' }}>
+        <span className="text-xs font-mono px-2.5 py-1 rounded-full text-muted border border-border">
           {filtered.length} listings
         </span>
       </div>
 
       {/* Search */}
       <div className="mb-4">
-        <input
-          type="text"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search by job title or company..."
-          className="w-full max-w-md rounded-xl px-4 py-2.5 text-sm outline-none transition-all"
-          style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
-          onFocus={e => e.target.style.borderColor = 'var(--amber-bdr)'}
-          onBlur={e => e.target.style.borderColor = 'var(--border)'}
-        />
+        <SearchField value={search} onChange={setSearch} aria-label="Search jobs" className="max-w-md">
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder="Search by job title or company..." />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
       </div>
 
       {/* Job type filters */}
-      <div className="flex gap-2 mb-3">
+      <ToggleButtonGroup
+        selectionMode="single"
+        selectedKeys={activeType ? [activeType] : []}
+        onSelectionChange={(keys) => {
+          const next = Array.from(keys as Set<string>)[0] ?? null
+          setActiveType(next === activeType ? null : next)
+        }}
+        className="flex gap-2 mb-3 flex-wrap"
+      >
         {JOB_TYPES.map(({ id, label }) => (
-          <button key={id} onClick={() => setActiveType(activeType === id ? null : id)}
-            className="text-sm px-4 py-2 rounded-full transition-all font-medium"
-            style={{
-              background: activeType === id ? 'var(--amber-bg)' : 'rgba(255,248,235,0.04)',
-              border: `1px solid ${activeType === id ? 'var(--amber-bdr)' : 'var(--border)'}`,
-              color: activeType === id ? 'var(--amber)' : 'var(--muted)',
-            }}>
+          <ToggleButton key={id} id={id} className="rounded-full text-sm font-medium">
             {label}
-          </button>
+          </ToggleButton>
         ))}
-      </div>
+      </ToggleButtonGroup>
 
       {/* Tag filters */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        {TAGS.map(tag => (
-          <button key={tag} onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-            className="text-xs font-mono uppercase tracking-wider px-3 py-1.5 rounded-full transition-all"
-            style={{
-              background: activeTag === tag ? 'var(--amber-bg)' : 'rgba(255,248,235,0.04)',
-              border: `1px solid ${activeTag === tag ? 'var(--amber-bdr)' : 'var(--border)'}`,
-              color: activeTag === tag ? 'var(--amber)' : 'var(--muted)',
-            }}>
-            {tag.replace('-', ' ')}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-2 mb-6 items-center">
+        <ToggleButtonGroup
+          selectionMode="single"
+          selectedKeys={activeTag ? [activeTag] : []}
+          onSelectionChange={(keys) => {
+            const next = Array.from(keys as Set<string>)[0] ?? null
+            setActiveTag(next === activeTag ? null : next)
+          }}
+          className="flex flex-wrap gap-2"
+        >
+          {TAGS.map(tag => (
+            <ToggleButton key={tag} id={tag} className="rounded-full text-xs font-mono uppercase tracking-wider">
+              {tag.replace('-', ' ')}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
         {activeTag && (
-          <button onClick={() => setActiveTag(null)}
-            className="text-xs px-3 py-1.5 rounded-full transition-all"
-            style={{ color: 'var(--red)', border: '1px solid rgba(220,96,96,0.25)', background: 'rgba(220,96,96,0.06)' }}>
+          <Chip color="danger" variant="soft" className="cursor-pointer" onClick={() => setActiveTag(null)}>
             ✕ clear
-          </button>
+          </Chip>
         )}
       </div>
 
       {/* Optional toggles */}
-      <div className="flex gap-3 items-center mb-6 flex-wrap">
-        <span className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--dim)' }}>Also show:</span>
-        <button onClick={() => setShow18Plus(v => !v)}
-          className="flex items-center gap-2 text-xs px-3 py-1.5 rounded-full transition-all"
-          style={{
-            background: show18Plus ? 'rgba(232,160,32,0.1)' : 'rgba(255,248,235,0.04)',
-            border: `1px solid ${show18Plus ? 'var(--amber-bdr)' : 'var(--border)'}`,
-            color: show18Plus ? 'var(--amber)' : 'var(--muted)',
-          }}>
-          <span style={{ fontSize: 10 }}>{show18Plus ? '✓' : '+'}</span>
-          Jobs requiring 18+
-        </button>
-        <button onClick={() => setShowExpPreferred(v => !v)}
-          className="flex items-center gap-2 text-xs px-3 py-1.5 rounded-full transition-all"
-          style={{
-            background: showExpPreferred ? 'rgba(232,160,32,0.1)' : 'rgba(255,248,235,0.04)',
-            border: `1px solid ${showExpPreferred ? 'var(--amber-bdr)' : 'var(--border)'}`,
-            color: showExpPreferred ? 'var(--amber)' : 'var(--muted)',
-          }}>
-          <span style={{ fontSize: 10 }}>{showExpPreferred ? '✓' : '+'}</span>
-          Jobs preferring experience
-        </button>
-        <span className="text-xs" style={{ color: 'var(--dim)' }}>
-          — off by default, turn on if it applies to you
-        </span>
+      <div className="flex gap-4 items-center mb-6 flex-wrap">
+        <span className="text-xs font-mono uppercase tracking-wider text-muted">Also show:</span>
+        <Checkbox isSelected={show18Plus} onChange={setShow18Plus}>
+          <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            <span className="text-xs">Jobs requiring 18+</span>
+          </Checkbox.Content>
+        </Checkbox>
+        <Checkbox isSelected={showExpPreferred} onChange={setShowExpPreferred}>
+          <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            <span className="text-xs">Jobs preferring experience</span>
+          </Checkbox.Content>
+        </Checkbox>
+        <span className="text-xs text-muted">— off by default, turn on if it applies to you</span>
       </div>
 
       {/* Results */}
       {loading ? (
         <div className="flex flex-col gap-2">
           {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-16 rounded-xl" style={{ background: 'var(--surface)', animation: 'pulse 1.5s ease-in-out infinite', animationDelay: `${i * 80}ms` }} />
+            <Skeleton key={i} className="h-16 rounded-xl" />
           ))}
-          <style>{`@keyframes pulse{0%,100%{opacity:.4}50%{opacity:.8}}`}</style>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="py-16 text-center" style={{ color: 'var(--muted)' }}>
+        <div className="py-16 text-center text-muted">
           <div className="text-4xl mb-4">🔍</div>
-          <div style={{ fontFamily: 'var(--font-fraunces)', fontSize: 20, marginBottom: 6 }}>No results</div>
+          <div className="text-xl mb-1.5" style={{ fontFamily: 'var(--font-fraunces)' }}>No results</div>
           <div className="text-sm">Try a different search or clear the filter.</div>
         </div>
       ) : (

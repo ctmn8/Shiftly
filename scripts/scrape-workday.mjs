@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import {
   fetchWorkdayJobs, fetchLeverJobs, fetchPhenomJobs,
   fetchGreenhouseJobs, fetchSmartRecruitersJobs, fetchKrogerJobs,
-  fetchWorkdayJobDetail,
+  fetchWorkdayJobDetail, geocodeLocation,
 } from './lib/vendor-fetchers.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -118,6 +118,28 @@ async function main() {
         })
         const withPay = workdayNewJobs.filter(j => j.pay_display).length
         console.log(`  Found real pay data for ${withPay}/${workdayNewJobs.length}`)
+
+        // Workday never returns coordinates (unlike Phenom/Kroger), so
+        // distance_miles never rendered for these jobs even with a real
+        // street address captured. Geocode sequentially — Nominatim's free
+        // tier caps at 1 request/sec — and cache by location string since
+        // many new jobs share the same store address.
+        console.log(`Geocoding ${workdayNewJobs.length} new Workday job location(s)...`)
+        let geocoded = 0
+        const alreadyQueried = new Set()
+        for (const j of workdayNewJobs) {
+          if (j.lat != null && j.lng != null) continue
+          const isNewLookup = !alreadyQueried.has(j.location)
+          alreadyQueried.add(j.location)
+          const { lat, lng } = await geocodeLocation(j.location)
+          if (lat != null && lng != null) {
+            j.lat = lat
+            j.lng = lng
+            geocoded++
+          }
+          if (isNewLookup) await new Promise(r => setTimeout(r, 1100))
+        }
+        console.log(`  Geocoded ${geocoded}/${workdayNewJobs.length} locations`)
       }
 
       // Strip the transient enrichment metadata — not a real DB column.

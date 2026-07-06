@@ -123,6 +123,9 @@ const TITLE_HARD_BLOCK = [
   'physician', 'doctor ', 'pharmacist', 'dentist',
   'licensed therapist', 'licensed counselor', 'licensed social worker',
   'licensed electrician', 'licensed plumber',
+  'occupational therapist', 'physical therapist', 'speech therapist',
+  'respiratory therapist', 'physical therapy assistant',
+  'plumbing tech', 'plumber', 'electrician',
 
   // Requires college degree — not a title issue, but degree-only roles
   'software engineer', 'data engineer', 'machine learning',
@@ -248,7 +251,37 @@ export function detectFlags(title: string, description: string): JobFlags {
   }
 }
 
-function preFilter(title: string, description: string, company?: string): boolean {
+// Craigslist/board postings often arrive with no description (empty string),
+// leaving the LLM classifier only a title to judge — not enough signal to
+// catch "$250-$750/week answering texts" wire-transfer/mystery-shopper scam
+// ads. These titles have a recognizable shape regardless of category:
+// emoji-wrapped, remote, and advertising a suspiciously specific weekly range.
+const SCAM_TITLE_PATTERN = /\$\d+\s*[-–]\s*\$?\d+\s*\/\s*week/i
+const SCAM_EMOJI_PATTERN = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u
+
+// Aggregator sources never populate pay_min/pay_max (only pay_display, a raw
+// string like "$53,683.09 - $64,650.61 a year"). A full annual salary this
+// high is a reliable signal of a full-time adult career role — the same
+// class of miss as "Sales Management Trainee" from Craigslist, which no
+// title-keyword list would catch. $30k/year is well above what any teen
+// part-time job pays out annually even at full hours.
+const ANNUAL_PAY_PERIOD = /\b(a year|per year|\/year|annually)\b/i
+const ANNUAL_SALARY_BLOCK_THRESHOLD = 30000
+
+// Handles both "$45,000 per year" and shorthand "35K–45K a year" (no $ sign,
+// "K" standing in for thousands) — both show up verbatim in aggregator
+// pay_display strings.
+function isAdultCareerSalary(payDisplay?: string | null): boolean {
+  if (!payDisplay || !ANNUAL_PAY_PERIOD.test(payDisplay)) return false
+  const matches = [...payDisplay.matchAll(/\$?\s*([\d,]+(?:\.\d+)?)\s*(k)?/gi)]
+  const nums = matches
+    .map(m => parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1))
+    .filter(n => n > 0)
+  if (nums.length === 0) return false
+  return Math.min(...nums) >= ANNUAL_SALARY_BLOCK_THRESHOLD
+}
+
+function preFilter(title: string, description: string, company?: string, payDisplay?: string | null): boolean {
   const t = title.toLowerCase()
   const d = (description ?? '').toLowerCase()
   const c = (company ?? '').toLowerCase()
@@ -256,6 +289,8 @@ function preFilter(title: string, description: string, company?: string): boolea
   if (TITLE_HARD_BLOCK.some(w => t.includes(w))) return false
   if (DESC_HARD_BLOCK.some(w => d.includes(w))) return false
   if (COMPANY_HARD_BLOCK.some(w => c.includes(w))) return false
+  if (SCAM_TITLE_PATTERN.test(title) && SCAM_EMOJI_PATTERN.test(title)) return false
+  if (isAdultCareerSalary(payDisplay)) return false
   // 21+ only (cannabis/alcohol service, gambling, etc.) — no HS student
   // qualifies. Uses the numeric extractor instead of the old fixed phrase
   // list ('must be 21', 'age 21', ...), which missed "21 years or older",
@@ -268,7 +303,7 @@ function preFilter(title: string, description: string, company?: string): boolea
 
 
 export async function classifyJobs(
-  jobs: { title: string; company: string; description: string }[],
+  jobs: { title: string; company: string; description: string; pay_display?: string | null }[],
   log?: string[]
 ): Promise<JobClassification[]> {
   if (jobs.length === 0) return []
@@ -276,7 +311,7 @@ export async function classifyJobs(
   // Pre-filter obvious disqualifiers before sending to Groq
   const preFiltered = jobs.map(j => ({
     job: j,
-    pass: preFilter(j.title, j.description, j.company),
+    pass: preFilter(j.title, j.description, j.company, j.pay_display),
   }))
 
   // Only send pre-approved jobs to Groq

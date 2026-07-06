@@ -23,23 +23,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="relative z-10 flex min-h-screen">
 
         {/* Sidebar — desktop only */}
-        <nav className="hidden md:flex flex-col w-[220px] flex-shrink-0"
-          style={{ background: 'rgba(14,12,9,0.85)', borderRight: '1px solid var(--border)' }}>
-          <Link href="/" className="px-[18px] py-5 text-[18px] font-bold"
-            style={{ fontFamily: 'var(--font-fraunces)', borderBottom: '1px solid var(--border)', letterSpacing: '-0.01em' }}>
-            Shift<span style={{ color: 'var(--amber)' }}>ly</span>
+        <nav className="hidden md:flex flex-col w-[220px] flex-shrink-0 bg-background/85 border-r border-border">
+          <Link href="/" className="px-[18px] py-5 text-[18px] font-bold border-b border-border tracking-tight" style={{ fontFamily: 'var(--font-fraunces)' }}>
+            Shift<span className="text-accent">ly</span>
           </Link>
           <div className="flex flex-col py-2 flex-1">
             {NAV.map(({ href, label, icon }) => {
               const active = isActive(href)
               return (
                 <Link key={href} href={href}
-                  className="flex items-center gap-2.5 px-[18px] py-[9px] text-[13px] transition-all"
-                  style={{
-                    color: active ? 'var(--amber)' : 'var(--muted)',
-                    background: active ? 'rgba(232,160,32,0.07)' : 'transparent',
-                    borderRight: `2px solid ${active ? 'var(--amber)' : 'transparent'}`,
-                  }}>
+                  className={`flex items-center gap-2.5 px-[18px] py-[9px] text-[13px] transition-all border-r-2 ${
+                    active
+                      ? 'text-accent bg-accent/10 border-accent'
+                      : 'text-muted border-transparent hover:text-foreground'
+                  }`}>
                   <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" viewBox="0 0 15 15">{icon}</svg>
                   {label}
                 </Link>
@@ -54,14 +51,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
 
         {/* Bottom nav — mobile only */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex"
-          style={{ background: 'rgba(14,12,9,0.95)', borderTop: '1px solid var(--border)', backdropFilter: 'blur(20px)' }}>
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex bg-background/95 border-t border-border backdrop-blur-xl">
           {NAV.map(({ href, label, icon }) => {
             const active = isActive(href)
             return (
               <Link key={href} href={href}
-                className="flex-1 flex flex-col items-center justify-center py-3 gap-1 text-[9px] font-mono uppercase tracking-wider transition-all"
-                style={{ color: active ? 'var(--amber)' : 'var(--muted)' }}>
+                className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 text-[9px] font-mono uppercase tracking-wider transition-all ${
+                  active ? 'text-accent' : 'text-muted'
+                }`}>
                 <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" viewBox="0 0 15 15">{icon}</svg>
                 {label}
               </Link>
